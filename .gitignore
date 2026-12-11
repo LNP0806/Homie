@@ -1,0 +1,29 @@
+# Gradle & Build outputs
+*.iml
+.gradle
+/build
+/app/build
+/captures
+.cxx
+.externalNativeBuild
+
+# Local configuration & secrets (NEVER commit these)
+/local.properties
+app/google-services.json
+*.keystore
+*.jks
+secrets.properties
+
+# Android Studio / IntelliJ IDEA
+.idea/
+!/.idea/codeStyles/
+.navigation/
+*.hprof
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
