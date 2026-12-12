@@ -70,3 +70,25 @@ data class Appointment(
     val checkedIn: Boolean = false,
     val outcomeNote: String = ""
 )
+
+/**
+ * Firestore document: swipes/{fromUid}_{toUid}
+ */
+data class Swipe(
+    val id: String = "",
+    val fromUserId: String = "",
+    val toUserId: String = "",
+    val action: String = "like", // like | pass | super_like
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * Firestore document: ai_chats/{sessionId}/messages/{messageId}
+ */
+data class AiChatMessage(
+    val id: String = "",
+    val sessionId: String = "",
+    val role: String = "user", // user | assistant
+    val content: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
