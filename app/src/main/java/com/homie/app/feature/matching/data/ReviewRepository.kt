@@ -25,6 +25,9 @@ data class ReviewItem(val review: Review, val author: User?)
 /** Reviews received by a user; [average] is null when there are none, otherwise rounded to one decimal. */
 data class ReviewSummary(val items: List<ReviewItem>, val average: Double?)
 
+/** Shown when a reviewer submits a second review about the same user. */
+const val ALREADY_REVIEWED_MESSAGE = "Bạn đã đánh giá người này rồi"
+
 interface ReviewRepository {
     /** Reviews received by [userId], newest first. */
     fun received(userId: String): Flow<ReviewSummary>

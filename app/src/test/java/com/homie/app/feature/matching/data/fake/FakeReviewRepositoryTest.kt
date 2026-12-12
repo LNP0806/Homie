@@ -2,6 +2,7 @@ package com.homie.app.feature.matching.data.fake
 
 import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.domain.AppResult
+import com.homie.app.feature.matching.data.ALREADY_REVIEWED_MESSAGE
 import com.homie.app.feature.matching.data.ReviewRatings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -57,5 +58,17 @@ class FakeReviewRepositoryTest {
         assertTrue(repo.submit(me, "demo_minh", ReviewRatings(0, 4, 4, 4, 4), "") is AppResult.Error)
         assertTrue(repo.submit(me, "demo_minh", ReviewRatings(6, 4, 4, 4, 4), "") is AppResult.Error)
         assertTrue(repo.submit(me, "ghost", fours, "") is AppResult.Error)
+    }
+
+    @Test
+    fun submit_secondReviewOfTheSameUserIsRejected() = runBlocking {
+        val first = repo.submit(me, "demo_minh", fours, "Một") as AppResult.Success
+        assertEquals("${me}_demo_minh", first.data.id)
+
+        val second = repo.submit(me, "demo_minh", ReviewRatings(1, 1, 1, 1, 1), "Hai")
+
+        assertEquals(ALREADY_REVIEWED_MESSAGE, (second as AppResult.Error).message)
+        assertEquals(listOf("Một"), repo.received("demo_minh").first().items.map { it.review.comment })
+        assertTrue(repo.submit(me, "demo_trang", fours, "") is AppResult.Success) // another target is still allowed
     }
 }
