@@ -1,0 +1,17 @@
+{
+  "name": "homie-firebase-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules tests for Homie (run on the Firestore emulator, project demo-homie)",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-homie \"npm test\"",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-homie"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.0",
+    "firebase-tools": "15.39.0"
+  }
+}

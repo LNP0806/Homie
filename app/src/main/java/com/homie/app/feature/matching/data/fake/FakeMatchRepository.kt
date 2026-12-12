@@ -19,6 +19,7 @@ import com.homie.app.feature.matching.data.RequestStatus
 import com.homie.app.feature.matching.data.SwipeAction
 import com.homie.app.feature.matching.data.SwipeOutcome
 import com.homie.app.feature.matching.data.conversationIdFor
+import com.homie.app.feature.matching.data.sharedCriteriaLabels
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -57,7 +58,7 @@ class FakeMatchRepository internal constructor(
             .filter { it.uid != userId && it.uid !in swiped && it.uid !in matched }
             .map { other ->
                 val breakdown = compatibility(userId, other.uid, me, other)
-                Candidate(other, breakdown.overallScorePercent, sharedCriteria(breakdown))
+                Candidate(other, breakdown.overallScorePercent, sharedCriteriaLabels(breakdown))
             }
             .sortedWith(compareByDescending<Candidate> { it.compatibilityPercent }.thenBy { it.user.displayName })
     }
@@ -238,12 +239,6 @@ class FakeMatchRepository internal constructor(
             genderB = userB?.gender ?: "any"
         )
 
-    private fun sharedCriteria(breakdown: CompatibilityBreakdown): List<String> =
-        breakdown.criteriaScores.entries
-            .sortedByDescending { it.value }
-            .take(3)
-            .map { CRITERION_LABELS[it.key] ?: it.key }
-
     private fun seed(): State {
         val now = clock()
         val day = 24 * 60 * 60_000L
@@ -283,18 +278,6 @@ class FakeMatchRepository internal constructor(
                 request("demo_vy", DEMO_USER_ID, day / 2)
             ),
             matches = listOf(match("demo_huy", 6 * day), match("demo_trang", 4 * day))
-        )
-    }
-
-    private companion object {
-        val CRITERION_LABELS = mapOf(
-            "sleep" to "Giờ giấc",
-            "cleanliness" to "Sạch sẽ",
-            "smoking" to "Hút thuốc",
-            "pets" to "Thú cưng",
-            "cooking" to "Nấu ăn",
-            "guests" to "Khách ghé chơi",
-            "noise" to "Độ ồn"
         )
     }
 }
