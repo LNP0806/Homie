@@ -25,3 +25,27 @@ Tài liệu này đồng bộ hoá tên collection và cấu trúc trường d�
 | `reports` | `{reportId}` | Listings / Admin | Báo cáo tin đăng hoặc người dùng vi phạm kèm ảnh chứng cứ và nhật ký xử lý |
 | `categories` | `{categoryId}` | Admin | Danh mục động (tiện ích, khu vực, câu hỏi lối sống) |
 | `templates` | `{templateId}` | Admin | Mẫu thoả thuận ở ghép điện tử |
+
+## Chi tiết trường: Swipe và AiChatMessage (Matching)
+
+Hai data class nằm trong [`core/model/MatchingModels.kt`](../app/src/main/java/com/homie/app/core/model/MatchingModels.kt).
+
+**`swipes/{fromUid}_{toUid}`** – `Swipe`
+
+| Trường | Kiểu | Ghi chú |
+| :--- | :--- | :--- |
+| `id` | `String` | Bằng document ID `{fromUid}_{toUid}` |
+| `fromUserId` | `String` | Người vuốt |
+| `toUserId` | `String` | Người được vuốt |
+| `action` | `String` | `like` \| `pass` \| `super_like` |
+| `createdAt` | `Long` | Epoch millis |
+
+**`ai_chats/{sessionId}/messages/{messageId}`** – `AiChatMessage`
+
+| Trường | Kiểu | Ghi chú |
+| :--- | :--- | :--- |
+| `id` | `String` | Document ID của tin nhắn |
+| `sessionId` | `String` | Phiên trò chuyện (mỗi người dùng một phiên) |
+| `role` | `String` | `user` \| `assistant` |
+| `content` | `String` | Nội dung tin nhắn |
+| `createdAt` | `Long` | Epoch millis |
