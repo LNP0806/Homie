@@ -53,6 +53,8 @@ feature/<module>/
 │   └── components/
 ```
 
+Quy ước kiến trúc chi tiết (Repository → ViewModel → UiState → Screen, nguồn dữ liệu fake/Firestore, cách test): xem [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ---
 
 ## 4. Checklist trước khi mở Pull Request
