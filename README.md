@@ -101,6 +101,20 @@ GEMINI_API_KEY=your_gemini_api_key
 
 ---
 
+## Phát bản test (Firebase App Distribution)
+
+Workflow `App Distribution` (`.github/workflows/app-distribution.yml`) build **debug APK** và gửi tới nhóm tester `testers` trên Firebase App Distribution.
+
+- **Khi nào chạy:** tự động khi có commit được merge vào `main`, hoặc chạy tay ở tab **Actions → App Distribution → Run workflow**.
+- **Secrets bắt buộc** (Settings → Secrets and variables → Actions; chỉ admin của repo mới thêm được):
+  - `FIREBASE_SERVICE_ACCOUNT`: nội dung JSON của service account có vai trò *Firebase App Distribution Admin*.
+  - `DEBUG_KEYSTORE_BASE64`: kết quả của `base64 -w0 <debug.keystore của nhóm>` để mọi bản build cùng chữ ký (cài đè được lên nhau).
+  - Thiếu một trong hai secret, workflow sẽ dừng ngay với thông báo lỗi rõ ràng.
+- **Thêm tester:** Firebase console → App Distribution → Testers & Groups → nhóm `testers` → thêm email.
+- **Lưu ý:** bản gửi đi là debug APK chạy bằng dữ liệu giả (không có `google-services.json` trong CI). APK cũng được lưu ở mục Artifacts của lần chạy (giữ 14 ngày).
+
+---
+
 ## Quy trình làm việc nhóm (Git Workflow)
 
 Xem chi tiết tại [CONTRIBUTING.md](CONTRIBUTING.md):
