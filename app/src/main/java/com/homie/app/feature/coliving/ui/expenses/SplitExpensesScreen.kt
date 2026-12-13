@@ -135,7 +135,6 @@ internal fun SplitExpensesContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Rent due reminder banner
                     item {
                         ElevatedCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -175,7 +174,6 @@ internal fun SplitExpensesContent(
                         }
                     }
 
-                    // Who owes whom card
                     item {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -227,7 +225,6 @@ internal fun SplitExpensesContent(
                         }
                     }
 
-                    // Charts
                     item {
                         ExpenseChartsCard(
                             monthlyTotals = state.monthlyTotals,
@@ -236,7 +233,6 @@ internal fun SplitExpensesContent(
                         )
                     }
 
-                    // Category filter chips
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
@@ -256,7 +252,6 @@ internal fun SplitExpensesContent(
                         }
                     }
 
-                    // Expense items
                     if (state.filteredExpenses.isEmpty()) {
                         item {
                             Text(

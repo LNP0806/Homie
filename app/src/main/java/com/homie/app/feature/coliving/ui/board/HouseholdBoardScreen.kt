@@ -157,7 +157,6 @@ internal fun HouseholdBoardContent(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // 1. Household Info Card
                     item {
                         HouseholdInfoCard(
                             household = household,
@@ -165,12 +164,10 @@ internal fun HouseholdBoardContent(
                         )
                     }
 
-                    // 2. Quick Actions to other Co-living & Admin screens
                     item {
                         QuickNavigationRow(onNavigate = onNavigate)
                     }
 
-                    // 3. Pinned Rules
                     item {
                         SectionCard(
                             title = "Nội quy phòng (${household.pinnedRules.size})",
@@ -207,7 +204,6 @@ internal fun HouseholdBoardContent(
                         }
                     }
 
-                    // 4. Household Notes
                     item {
                         SectionCard(
                             title = "Bảng tin & Ghi chú (${state.notes.size})",
@@ -255,7 +251,6 @@ internal fun HouseholdBoardContent(
                         }
                     }
 
-                    // 5. Shared Shopping List
                     item {
                         val remaining = state.shoppingItems.count { !it.isChecked }
                         SectionCard(
@@ -309,7 +304,6 @@ internal fun HouseholdBoardContent(
                         }
                     }
 
-                    // 6. Quick Polls
                     item {
                         SectionCard(
                             title = "Bình chọn nhanh (${state.polls.size})",
@@ -337,7 +331,6 @@ internal fun HouseholdBoardContent(
                         }
                     }
 
-                    // 7. Members Management
                     item {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -391,7 +384,6 @@ internal fun HouseholdBoardContent(
                     }
                 }
 
-                // Dialogs
                 BoardDialogs(
                     dialog = state.activeDialog,
                     household = household,
@@ -799,9 +791,9 @@ private fun HouseholdBoardPreview() {
                 currentUserId = DEMO_USER_ID,
                 household = Household(
                     id = "h1",
-                    name = "Phòng 402 – Chung cư mini Q.5",
+                    name = "Phòng 402 - Chung cư mini Q.5",
                     address = "227 Nguyễn Văn Cừ, Quận 5",
-                    landlordContact = "Cô Mai – 0909 123 456",
+                    landlordContact = "Cô Mai (0909 123 456)",
                     rentDueDay = 5,
                     memberIds = members.map { it.uid },
                     pinnedRules = listOf("Giữ yên tĩnh sau 22:30", "Rửa chén ngay sau khi ăn")

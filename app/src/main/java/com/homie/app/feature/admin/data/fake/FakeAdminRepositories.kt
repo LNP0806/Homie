@@ -207,7 +207,7 @@ class FakeAdminModerationRepository @Inject constructor(
         val newStatus = if (action == ModerationAction.DISMISS) "dismissed" else "resolved"
         val logEntry = buildString {
             append("[${action.label}] bởi $adminId")
-            if (note.isNotBlank()) append(" — ${note.trim()}")
+            if (note.isNotBlank()) append(": ${note.trim()}")
         }
 
         store.state.update { s ->

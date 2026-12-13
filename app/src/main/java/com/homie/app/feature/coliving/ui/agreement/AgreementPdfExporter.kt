@@ -62,7 +62,7 @@ internal object AgreementPdfExporter {
         }
 
         var y = 48f
-        canvas.drawText("THOẢ THUẬN Ở GHÉP ĐIỆN TỬ – HOMIE", 40f, y, titlePaint)
+        canvas.drawText("THOẢ THUẬN Ở GHÉP ĐIỆN TỬ - HOMIE", 40f, y, titlePaint)
         y += 24f
         canvas.drawText("Phòng: ${household.name}", 40f, y, bodyPaint)
         y += 18f
@@ -137,7 +137,7 @@ internal object AgreementPdfExporter {
         return Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Thoả thuận ở ghép – ${household.name} (v${agreement.version})")
+            putExtra(Intent.EXTRA_SUBJECT, "Thoả thuận ở ghép: ${household.name} (v${agreement.version})")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

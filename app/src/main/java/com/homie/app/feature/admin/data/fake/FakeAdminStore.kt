@@ -188,7 +188,7 @@ class FakeAdminStore @Inject constructor() {
                 AdminAgreementTemplate(
                     id = "tpl_student",
                     name = "Mẫu sinh viên tiêu chuẩn",
-                    description = "Phù hợp nhóm 2–4 sinh viên thuê trọ / chung cư mini.",
+                    description = "Phù hợp nhóm 2-4 sinh viên thuê trọ / chung cư mini.",
                     defaultUtilitySplitRule = "Chia đều theo đầu người cuối tháng",
                     defaultQuietHours = "22:30 - 06:30",
                     defaultOvernightGuestPolicy = "Báo trước tối thiểu 24 giờ",

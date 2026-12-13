@@ -24,7 +24,7 @@ class FakeAgreementRepository @Inject constructor() : AgreementRepository {
             AgreementTemplate(
                 id = "tpl_student",
                 name = "Mẫu sinh viên tiêu chuẩn",
-                description = "Phù hợp nhóm 2–4 sinh viên thuê trọ / chung cư mini, ưu tiên giờ giấc học tập.",
+                description = "Phù hợp nhóm 2-4 sinh viên thuê trọ / chung cư mini, ưu tiên giờ giấc học tập.",
                 defaultUtilitySplitRule = "Chia đều theo đầu người cuối tháng",
                 defaultQuietHours = "22:30 - 06:30",
                 defaultOvernightGuestPolicy = "Báo trước tối thiểu 24 giờ, không quá 2 đêm/tháng",

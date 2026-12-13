@@ -36,9 +36,9 @@ class FakeHouseholdRepository @Inject constructor() : HouseholdRepository {
         Store(
             household = Household(
                 id = DEMO_HOUSEHOLD_ID,
-                name = "Phòng 402 – Chung cư mini Q.5",
+                name = "Phòng 402 - Chung cư mini Q.5",
                 address = "227 Nguyễn Văn Cừ, Phường 4, Quận 5, TP.HCM",
-                landlordContact = "Cô Mai – 0909 123 456",
+                landlordContact = "Cô Mai (0909 123 456)",
                 rentDueDay = 5,
                 memberIds = listOf(DEMO_USER_ID, "demo_linh", "demo_trang"),
                 pinnedRules = listOf(

@@ -136,12 +136,10 @@ internal fun ChoresContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Monthly Leaderboard
                     item {
                         LeaderboardCard(entries = state.leaderboard)
                     }
 
-                    // Day of week filter
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             item {
@@ -161,7 +159,6 @@ internal fun ChoresContent(
                         }
                     }
 
-                    // Chores list
                     if (state.filteredChores.isEmpty()) {
                         item {
                             Text(
@@ -187,7 +184,6 @@ internal fun ChoresContent(
                         }
                     }
 
-                    // Recent completion logs
                     if (state.logs.isNotEmpty()) {
                         item {
                             OutlinedCard(modifier = Modifier.fillMaxWidth()) {

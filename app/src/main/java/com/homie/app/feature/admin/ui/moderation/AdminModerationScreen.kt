@@ -167,7 +167,7 @@ internal fun AdminModerationContent(
                     var reason by remember(req.id) { mutableStateOf("") }
                     AlertDialog(
                         onDismissRequest = onDismissRejectDialog,
-                        title = { Text("Từ chối KYC – ${req.extractedFullName}") },
+                        title = { Text("Từ chối KYC: ${req.extractedFullName}") },
                         text = {
                             OutlinedTextField(
                                 value = reason,

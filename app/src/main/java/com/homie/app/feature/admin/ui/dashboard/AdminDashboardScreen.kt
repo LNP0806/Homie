@@ -102,7 +102,6 @@ internal fun AdminDashboardContent(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Time range filter
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TimeRangeFilter.entries.forEach { range ->
@@ -115,7 +114,6 @@ internal fun AdminDashboardContent(
                         }
                     }
 
-                    // 4 KPI Cards (2x2)
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -156,7 +154,6 @@ internal fun AdminDashboardContent(
                         }
                     }
 
-                    // Quick Navigation to Moderation & Management
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -181,7 +178,6 @@ internal fun AdminDashboardContent(
                         }
                     }
 
-                    // KYC Verification Rate
                     item {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -217,12 +213,10 @@ internal fun AdminDashboardContent(
                         }
                     }
 
-                    // Activity Trend Bar Chart
                     item {
                         TrendChartCard(points = metrics.activityTrend, rangeLabel = state.selectedRange.label)
                     }
 
-                    // Top Districts
                     item {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
