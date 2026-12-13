@@ -49,3 +49,14 @@ Hai data class nằm trong [`core/model/MatchingModels.kt`](../app/src/main/java
 | `role` | `String` | `user` \| `assistant` |
 | `content` | `String` | Nội dung tin nhắn |
 | `createdAt` | `Long` | Epoch millis |
+
+## Chi tiết trường bổ sung: Co-living & Admin
+
+- **`households/{hid}/notes/{noteId}`** – `HouseholdNote`: `id`, `householdId`, `authorId`, `content`, `isPinned`, `createdAt`.
+- **`households/{hid}/polls/{pollId}`** – `HouseholdPoll`: `id`, `householdId`, `question`, `options` (`List<String>`), `votesByUser` (`Map<String, Int>`), `createdAt`.
+- **`households/{hid}/shopping_items/{itemId}`** – `ShoppingItem`: `id`, `householdId`, `name`, `quantity`, `isChecked`, `addedByUserId`, `createdAt`.
+- **`households/{hid}/settlements/{settlementId}`** – `Settlement`: `id`, `householdId`, `fromUserId`, `toUserId`, `amountVnd`, `settledAt`.
+- **`households/{hid}/chore_logs/{logId}`** – `ChoreLog`: `id`, `householdId`, `choreId`, `choreTitle`, `completedByUserId`, `proofImageUrl`, `completedAt`.
+- **`households/{hid}/agreements/{agreementId}`** – `RoommateAgreement`: trường `signaturesByUser` lưu chữ ký điện tử dạng chuỗi nét vẽ vector chuẩn hoá (`0..1`, phân tách nét bằng `|`, điểm bằng `;`), hoạt động trên Spark Plan không cần Firebase Storage.
+- **`categories/{categoryId}`** – `AdminCategory`: `id`, `type` (`amenity` \| `district` \| `lifestyle_question`), `name`, `isActive`.
+- **`templates/{templateId}`** – `AgreementTemplate`: `id`, `name`, `description`, `defaultUtilitySplitRule`, `defaultQuietHours`, `defaultOvernightGuestPolicy`, `defaultPetPolicy`.
