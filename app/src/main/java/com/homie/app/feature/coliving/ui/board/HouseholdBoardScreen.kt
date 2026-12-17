@@ -1,11 +1,12 @@
 package com.homie.app.feature.coliving.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -33,31 +38,38 @@ import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -74,6 +86,18 @@ import com.homie.app.feature.coliving.data.HouseholdNote
 import com.homie.app.feature.coliving.data.HouseholdPoll
 import com.homie.app.feature.coliving.data.ShoppingItem
 import com.homie.app.navigation.HomieRoutes
+
+private enum class BoardSectionTab(val label: String) {
+    BOARD("Bảng tin"),
+    SHOPPING_POLLS("Mua sắm"),
+    MEMBERS("Thành viên")
+}
+
+private sealed interface PendingBoardDelete {
+    data class Rule(val content: String) : PendingBoardDelete
+    data class Note(val id: String) : PendingBoardDelete
+    data class Shopping(val id: String, val name: String) : PendingBoardDelete
+}
 
 @Composable
 fun HouseholdBoardScreen(
@@ -103,7 +127,6 @@ fun HouseholdBoardScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HouseholdBoardContent(
     state: HouseholdBoardUiState,
@@ -125,15 +148,13 @@ internal fun HouseholdBoardContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
+    var selectedTab by rememberSaveable { mutableStateOf(BoardSectionTab.BOARD) }
+    var pendingDelete by remember { mutableStateOf<PendingBoardDelete?>(null) }
+
     ColivingScaffold(
         title = "Phòng chung",
         userMessage = state.userMessage,
-        onMessageShown = onMessageShown,
-        actions = {
-            IconButton(onClick = { onNavigate(HomieRoutes.ADMIN_DASHBOARD) }) {
-                Icon(Icons.Default.AdminPanelSettings, contentDescription = "Admin Dashboard")
-            }
-        }
+        onMessageShown = onMessageShown
     ) { padding ->
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
@@ -160,6 +181,7 @@ internal fun HouseholdBoardContent(
                     item {
                         HouseholdInfoCard(
                             household = household,
+                            memberCount = state.members.size,
                             onEdit = { onOpenDialog(BoardDialog.EDIT_INFO) }
                         )
                     }
@@ -169,215 +191,307 @@ internal fun HouseholdBoardContent(
                     }
 
                     item {
-                        SectionCard(
-                            title = "Nội quy phòng (${household.pinnedRules.size})",
-                            icon = Icons.Default.PushPin,
-                            onAdd = { onOpenDialog(BoardDialog.ADD_RULE) }
+                        PrimaryTabRow(
+                            selectedTabIndex = selectedTab.ordinal,
+                            containerColor = MaterialTheme.colorScheme.background
                         ) {
-                            if (household.pinnedRules.isEmpty()) {
-                                Text(
-                                    text = "Chưa có nội quy ghim nào.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                household.pinnedRules.forEach { rule ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                            BoardSectionTab.entries.forEach { tab ->
+                                val badge = when (tab) {
+                                    BoardSectionTab.BOARD -> state.notes.size
+                                    BoardSectionTab.SHOPPING_POLLS -> state.shoppingItems.count { !it.isChecked }
+                                    BoardSectionTab.MEMBERS -> state.members.size
+                                }
+                                Tab(
+                                    selected = selectedTab == tab,
+                                    onClick = { selectedTab = tab },
+                                    text = {
                                         Text(
-                                            text = "• $rule",
-                                            modifier = Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodyMedium
+                                            text = if (badge > 0) "${tab.label} ($badge)" else tab.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        IconButton(onClick = { onRemoveRule(rule) }) {
-                                            Icon(
-                                                Icons.Default.Close,
-                                                contentDescription = "Xoá nội quy",
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
                                     }
-                                }
+                                )
                             }
                         }
                     }
 
-                    item {
-                        SectionCard(
-                            title = "Bảng tin & Ghi chú (${state.notes.size})",
-                            icon = Icons.Default.Description,
-                            onAdd = { onOpenDialog(BoardDialog.ADD_NOTE) }
-                        ) {
-                            if (state.notes.isEmpty()) {
-                                Text(
-                                    text = "Chưa có thông báo nào trong phòng.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                state.notes.forEachIndexed { index, note ->
-                                    val authorName = memberById[note.authorId]?.displayName ?: "Thành viên"
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = authorName,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = note.content,
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        }
-                                        IconButton(onClick = { onDeleteNote(note.id) }) {
-                                            Icon(
-                                                Icons.Default.DeleteOutline,
-                                                contentDescription = "Xoá ghi chú",
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    if (index < state.notes.lastIndex) {
-                                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        val remaining = state.shoppingItems.count { !it.isChecked }
-                        SectionCard(
-                            title = "Mua sắm chung ($remaining chưa mua)",
-                            icon = Icons.Default.ShoppingCart,
-                            onAdd = { onOpenDialog(BoardDialog.ADD_SHOPPING) }
-                        ) {
-                            if (state.shoppingItems.isEmpty()) {
-                                Text(
-                                    text = "Danh sách mua sắm đang trống.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                state.shoppingItems.forEach { item ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Checkbox(
-                                            checked = item.isChecked,
-                                            onCheckedChange = { onToggleShoppingItem(item.id) }
+                    when (selectedTab) {
+                        BoardSectionTab.BOARD -> {
+                            item {
+                                SectionCard(
+                                    title = "Nội quy phòng (${household.pinnedRules.size})",
+                                    icon = Icons.Default.PushPin,
+                                    onAdd = { onOpenDialog(BoardDialog.ADD_RULE) }
+                                ) {
+                                    if (household.pinnedRules.isEmpty()) {
+                                        Text(
+                                            text = "Chưa có nội quy ghim nào.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                                                color = if (item.isChecked) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        household.pinnedRules.forEachIndexed { idx, rule ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "• $rule",
+                                                    modifier = Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                                IconButton(onClick = { pendingDelete = PendingBoardDelete.Rule(rule) }) {
+                                                    Icon(
+                                                        Icons.Default.Close,
+                                                        contentDescription = "Xoá nội quy",
+                                                        modifier = Modifier.size(18.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 }
-                                            )
-                                            Text(
-                                                text = "Số lượng: ${item.quantity}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            }
+                                            if (idx < household.pinnedRules.lastIndex) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
                                         }
-                                        IconButton(onClick = { onDeleteShoppingItem(item.id) }) {
+                                    }
+                                }
+                            }
+
+                            item {
+                                SectionCard(
+                                    title = "Ghi chú phòng (${state.notes.size})",
+                                    icon = Icons.Default.Description,
+                                    onAdd = { onOpenDialog(BoardDialog.ADD_NOTE) }
+                                ) {
+                                    if (state.notes.isEmpty()) {
+                                        Text(
+                                            text = "Chưa có ghi chú nào trong phòng.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        state.notes.forEachIndexed { index, note ->
+                                            val authorName = memberById[note.authorId]?.displayName ?: "Thành viên"
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                MemberAvatar(authorName, size = 32)
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = authorName,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Text(
+                                                        text = note.content,
+                                                        style = MaterialTheme.typography.bodyMedium
+                                                    )
+                                                }
+                                                IconButton(onClick = { pendingDelete = PendingBoardDelete.Note(note.id) }) {
+                                                    Icon(
+                                                        Icons.Default.DeleteOutline,
+                                                        contentDescription = "Xoá ghi chú",
+                                                        modifier = Modifier.size(18.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            if (index < state.notes.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 6.dp),
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        BoardSectionTab.SHOPPING_POLLS -> {
+                            item {
+                                val remaining = state.shoppingItems.count { !it.isChecked }
+                                SectionCard(
+                                    title = "Mua sắm chung ($remaining chưa mua)",
+                                    icon = Icons.Default.ShoppingCart,
+                                    onAdd = { onOpenDialog(BoardDialog.ADD_SHOPPING) }
+                                ) {
+                                    if (state.shoppingItems.isEmpty()) {
+                                        Text(
+                                            text = "Danh sách mua sắm đang trống.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        state.shoppingItems.forEach { item ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Checkbox(
+                                                    checked = item.isChecked,
+                                                    onCheckedChange = { onToggleShoppingItem(item.id) }
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.name,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
+                                                        color = if (item.isChecked) {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        }
+                                                    )
+                                                    Text(
+                                                        text = "Số lượng: ${item.quantity}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                IconButton(onClick = {
+                                                    pendingDelete = PendingBoardDelete.Shopping(item.id, item.name)
+                                                }) {
+                                                    Icon(
+                                                        Icons.Default.DeleteOutline,
+                                                        contentDescription = "Xoá món đồ",
+                                                        modifier = Modifier.size(18.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            item {
+                                SectionCard(
+                                    title = "Bình chọn nhanh (${state.polls.size})",
+                                    icon = Icons.Default.Poll,
+                                    onAdd = { onOpenDialog(BoardDialog.CREATE_POLL) }
+                                ) {
+                                    if (state.polls.isEmpty()) {
+                                        Text(
+                                            text = "Chưa có bình chọn nào.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        state.polls.forEachIndexed { idx, poll ->
+                                            PollItem(
+                                                poll = poll,
+                                                currentUserId = state.currentUserId,
+                                                onVote = { optionIndex -> onVotePoll(poll.id, optionIndex) }
+                                            )
+                                            if (idx < state.polls.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 8.dp),
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        BoardSectionTab.MEMBERS -> {
+                            item {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = ColivingCardShape,
+                                    colors = CardDefaults.outlinedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Thành viên phòng (${state.members.size})",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            TextButton(
+                                                onClick = { onOpenDialog(BoardDialog.INVITE_MEMBER) },
+                                                enabled = state.invitableUsers.isNotEmpty()
+                                            ) {
+                                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Mời thêm")
+                                            }
+                                        }
+
+                                        state.members.forEachIndexed { idx, member ->
+                                            val isMe = member.uid == state.currentUserId
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                MemberAvatar(member.displayName, size = 40)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = member.displayName,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    if (member.schoolOrCompany.isNotBlank()) {
+                                                        Text(
+                                                            text = member.schoolOrCompany,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                if (isMe) {
+                                                    StatusPill(
+                                                        text = "Bạn",
+                                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                }
+                                            }
+                                            if (idx < state.members.lastIndex) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
+                                        }
+
+                                        Spacer(Modifier.height(4.dp))
+                                        OutlinedButton(
+                                            onClick = { onOpenDialog(BoardDialog.CONFIRM_LEAVE) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.error
+                                            )
+                                        ) {
                                             Icon(
-                                                Icons.Default.DeleteOutline,
-                                                contentDescription = "Xoá món đồ",
+                                                Icons.AutoMirrored.Filled.ExitToApp,
+                                                contentDescription = null,
                                                 modifier = Modifier.size(18.dp)
                                             )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Rời khỏi phòng chung")
                                         }
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        SectionCard(
-                            title = "Bình chọn nhanh (${state.polls.size})",
-                            icon = Icons.Default.Poll,
-                            onAdd = { onOpenDialog(BoardDialog.CREATE_POLL) }
-                        ) {
-                            if (state.polls.isEmpty()) {
-                                Text(
-                                    text = "Chưa có bình chọn nào.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                state.polls.forEachIndexed { idx, poll ->
-                                    PollItem(
-                                        poll = poll,
-                                        currentUserId = state.currentUserId,
-                                        onVote = { optionIndex -> onVotePoll(poll.id, optionIndex) }
-                                    )
-                                    if (idx < state.polls.lastIndex) {
-                                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Thành viên phòng (${state.members.size})",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    TextButton(
-                                        onClick = { onOpenDialog(BoardDialog.INVITE_MEMBER) },
-                                        enabled = state.invitableUsers.isNotEmpty()
-                                    ) {
-                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Mời thêm")
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    state.members.forEach { member ->
-                                        AssistChip(
-                                            onClick = {},
-                                            label = { Text(member.displayName) },
-                                            leadingIcon = { MemberAvatar(member.displayName, size = 24) }
-                                        )
-                                    }
-                                }
-                                TextButton(
-                                    onClick = { onOpenDialog(BoardDialog.CONFIRM_LEAVE) }
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ExitToApp,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Rời khỏi phòng chung", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -397,6 +511,27 @@ internal fun HouseholdBoardContent(
                     onInviteMember = onInviteMember,
                     onLeaveHousehold = onLeaveHousehold
                 )
+
+                pendingDelete?.let { target ->
+                    val (title, message) = when (target) {
+                        is PendingBoardDelete.Rule -> "Xoá nội quy?" to "Nội quy \"${target.content}\" sẽ bị gỡ khỏi bảng tin."
+                        is PendingBoardDelete.Note -> "Xoá ghi chú?" to "Ghi chú này sẽ bị xoá khỏi phòng chung."
+                        is PendingBoardDelete.Shopping -> "Xoá món đồ?" to "Xoá \"${target.name}\" khỏi danh sách mua sắm chung?"
+                    }
+                    ColivingConfirmDialog(
+                        title = title,
+                        message = message,
+                        onConfirm = {
+                            when (target) {
+                                is PendingBoardDelete.Rule -> onRemoveRule(target.content)
+                                is PendingBoardDelete.Note -> onDeleteNote(target.id)
+                                is PendingBoardDelete.Shopping -> onDeleteShoppingItem(target.id)
+                            }
+                            pendingDelete = null
+                        },
+                        onDismiss = { pendingDelete = null }
+                    )
+                }
             }
         }
     }
@@ -405,78 +540,97 @@ internal fun HouseholdBoardContent(
 @Composable
 private fun HouseholdInfoCard(
     household: Household,
+    memberCount: Int,
     onEdit: () -> Unit
 ) {
     val daysLeft = daysUntilRentDue(household.rentDueDay)
-    ElevatedCard(
+    OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+        shape = ColivingCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = household.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = household.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "$memberCount thành viên đang ở",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onEdit) {
                     Icon(
                         Icons.Default.Edit,
                         contentDescription = "Sửa thông tin phòng",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.LocationOn,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = household.address,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
             if (household.landlordContact.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Default.Phone,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "Chủ nhà: ${household.landlordContact}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(Modifier.height(2.dp))
+
             StatusPill(
                 text = if (daysLeft == 0) {
                     "Hôm nay đến hạn đóng tiền phòng (ngày ${household.rentDueDay})"
                 } else {
                     "Đóng tiền ngày ${household.rentDueDay} • Còn $daysLeft ngày"
                 },
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary
+                containerColor = if (daysLeft <= 3) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                },
+                contentColor = if (daysLeft <= 3) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
             )
         }
     }
@@ -486,40 +640,75 @@ private fun HouseholdInfoCard(
 private fun QuickNavigationRow(onNavigate: (String) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        FilledTonalButton(
+        FeatureTile(
+            label = "Thoả thuận",
+            icon = Icons.Default.Description,
+            iconBg = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
             onClick = { onNavigate(HomieRoutes.AGREEMENT) },
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(4.dp))
-                Text("Thoả thuận", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        FilledTonalButton(
+            modifier = Modifier.weight(1f)
+        )
+        FeatureTile(
+            label = "Chi tiêu",
+            icon = Icons.Default.AccountBalanceWallet,
+            iconBg = MaterialTheme.colorScheme.secondaryContainer,
+            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
             onClick = { onNavigate(HomieRoutes.SPLIT_EXPENSES) },
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(4.dp))
-                Text("Chi tiêu", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        FilledTonalButton(
+            modifier = Modifier.weight(1f)
+        )
+        FeatureTile(
+            label = "Việc nhà",
+            icon = Icons.Default.Checklist,
+            iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
             onClick = { onNavigate(HomieRoutes.CHORES) },
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun FeatureTile(
+    label: String,
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ColivingCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Checklist, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(4.dp))
-                Text("Việc nhà", style = MaterialTheme.typography.labelMedium)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconTint)
             }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -527,20 +716,32 @@ private fun QuickNavigationRow(onNavigate: (String) -> Unit) {
 @Composable
 private fun SectionCard(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onAdd: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ColivingCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = title,
@@ -565,11 +766,11 @@ private fun PollItem(
 ) {
     val totalVotes = poll.votesByUser.size.coerceAtLeast(1)
     val myChoice = poll.votesByUser[currentUserId]
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = poll.question,
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
         poll.options.forEachIndexed { index, option ->
             val votes = poll.votesByUser.values.count { it == index }
@@ -578,23 +779,31 @@ private fun PollItem(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable { onVote(index) },
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(10.dp),
                 color = if (isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 }
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (isSelected) "✓ $option" else option,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "$votes phiếu",
@@ -604,7 +813,10 @@ private fun PollItem(
                     }
                     LinearProgressIndicator(
                         progress = { fraction },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
                     )
                 }
             }
@@ -636,14 +848,37 @@ private fun BoardDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Sửa thông tin phòng") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên phòng") })
-                        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Địa chỉ") })
-                        OutlinedTextField(value = landlord, onValueChange = { landlord = it }, label = { Text("Liên hệ chủ nhà") })
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Tên phòng") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = address,
+                            onValueChange = { address = it },
+                            label = { Text("Địa chỉ") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = landlord,
+                            onValueChange = { landlord = it },
+                            label = { Text("Liên hệ chủ nhà") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         OutlinedTextField(
                             value = dueDay,
                             onValueChange = { dueDay = it.filter(Char::isDigit) },
-                            label = { Text("Ngày đóng tiền (1-31)") }
+                            label = { Text("Ngày đóng tiền (1-31)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 },
@@ -700,9 +935,24 @@ private fun BoardDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Thêm món cần mua") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên món đồ") })
-                        OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Số lượng") })
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Tên món đồ") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = qty,
+                            onValueChange = { qty = it },
+                            label = { Text("Số lượng") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 confirmButton = { Button(onClick = { onAddShoppingItem(name, qty) }) { Text("Thêm") } },
@@ -719,11 +969,14 @@ private fun BoardDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Tạo bình chọn nhanh") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Câu hỏi") })
-                        OutlinedTextField(value = opt1, onValueChange = { opt1 = it }, label = { Text("Phương án 1") })
-                        OutlinedTextField(value = opt2, onValueChange = { opt2 = it }, label = { Text("Phương án 2") })
-                        OutlinedTextField(value = opt3, onValueChange = { opt3 = it }, label = { Text("Phương án 3 (tuỳ chọn)") })
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Câu hỏi") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = opt1, onValueChange = { opt1 = it }, label = { Text("Phương án 1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = opt2, onValueChange = { opt2 = it }, label = { Text("Phương án 2") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = opt3, onValueChange = { opt3 = it }, label = { Text("Phương án 3 (tuỳ chọn)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 },
                 confirmButton = {
@@ -740,16 +993,20 @@ private fun BoardDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Mời thành viên vào phòng") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         invitableUsers.forEach { user ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable { onInviteMember(user.uid) }
-                                    .padding(vertical = 6.dp),
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                MemberAvatar(user.displayName, size = 32)
+                                MemberAvatar(user.displayName, size = 36)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(user.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -764,14 +1021,12 @@ private fun BoardDialogs(
         }
 
         BoardDialog.CONFIRM_LEAVE -> {
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text("Rời khỏi phòng chung?") },
-                text = { Text("Bạn sẽ không còn thấy bảng tin, chi tiêu và lịch việc nhà của phòng này.") },
-                confirmButton = {
-                    Button(onClick = onLeaveHousehold) { Text("Rời phòng") }
-                },
-                dismissButton = { TextButton(onClick = onDismiss) { Text("Ở lại") } }
+            ColivingConfirmDialog(
+                title = "Rời khỏi phòng chung?",
+                message = "Bạn sẽ không còn thấy bảng tin, chi tiêu và lịch việc nhà của phòng này.",
+                confirmLabel = "Rời phòng",
+                onConfirm = onLeaveHousehold,
+                onDismiss = onDismiss
             )
         }
 
@@ -799,7 +1054,7 @@ private fun HouseholdBoardPreview() {
                     pinnedRules = listOf("Giữ yên tĩnh sau 22:30", "Rửa chén ngay sau khi ăn")
                 ),
                 members = members,
-                notes = listOf(HouseholdNote("n1", "h1", "demo_linh", "Cuối tuần mình về quê nhé!")),
+                notes = listOf(HouseholdNote("n1", "h1", "demo_linh", "Cuối tuần mình về quê nhé.")),
                 shoppingItems = listOf(ShoppingItem("s1", "h1", "Nước rửa chén", "1 chai", false, DEMO_USER_ID)),
                 polls = listOf(HouseholdPoll("p1", "h1", "Tối nay ăn lẩu không?", listOf("Có", "Để mai"), mapOf("demo_linh" to 0)))
             ),

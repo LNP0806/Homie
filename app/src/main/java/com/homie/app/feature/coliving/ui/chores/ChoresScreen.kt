@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,12 +12,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
@@ -28,15 +33,18 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,10 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -62,6 +73,11 @@ import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.domain.ChoreLeaderboardEntry
+
+private enum class ChoresTab(val label: String) {
+    SCHEDULE("Lịch tuần"),
+    RANKING("Xếp hạng & Lịch sử")
+}
 
 @Composable
 fun ChoresScreen(
@@ -102,6 +118,9 @@ internal fun ChoresContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
+    var selectedTab by rememberSaveable { mutableStateOf(ChoresTab.SCHEDULE) }
+    var deletingChore by remember { mutableStateOf<Chore?>(null) }
+
     ColivingScaffold(
         title = "Lịch việc nhà",
         onBack = onBack,
@@ -109,7 +128,11 @@ internal fun ChoresContent(
         onMessageShown = onMessageShown,
         floatingActionButton = {
             if (state.household != null) {
-                FloatingActionButton(onClick = onOpenCreateDialog) {
+                FloatingActionButton(
+                    onClick = onOpenCreateDialog,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Tạo việc nhà")
                 }
             }
@@ -129,98 +152,147 @@ internal fun ChoresContent(
             else -> {
                 val memberById = remember(state.members) { state.members.associateBy { it.uid } }
 
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(padding)
                 ) {
-                    item {
-                        LeaderboardCard(entries = state.leaderboard)
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedTab.ordinal,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
+                        Tab(
+                            selected = selectedTab == ChoresTab.SCHEDULE,
+                            onClick = { selectedTab = ChoresTab.SCHEDULE },
+                            text = { Text("Lịch tuần (${state.chores.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        Tab(
+                            selected = selectedTab == ChoresTab.RANKING,
+                            onClick = { selectedTab = ChoresTab.RANKING },
+                            text = { Text(ChoresTab.RANKING.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
                     }
 
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = state.selectedDayOfWeek == null,
-                                    onClick = { onSelectDay(null) },
-                                    label = { Text("Cả tuần (${state.chores.size})") }
-                                )
+                    when (selectedTab) {
+                        ChoresTab.SCHEDULE -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                item {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item {
+                                            FilterChip(
+                                                selected = state.selectedDayOfWeek == null,
+                                                onClick = { onSelectDay(null) },
+                                                label = { Text("Cả tuần (${state.chores.size})") }
+                                            )
+                                        }
+                                        items((1..7).toList()) { day ->
+                                            FilterChip(
+                                                selected = state.selectedDayOfWeek == day,
+                                                onClick = { onSelectDay(day) },
+                                                label = { Text(dayOfWeekShort(day)) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (state.filteredChores.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "Không có việc nhà nào được xếp vào ngày này.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        )
+                                    }
+                                } else {
+                                    items(state.filteredChores, key = { it.id }) { chore ->
+                                        val assignee = memberById[chore.assignedUserId]?.displayName ?: "Thành viên"
+                                        val rotationNames = chore.rotationOrder
+                                            .mapNotNull { memberById[it]?.displayName }
+                                            .joinToString(" → ")
+                                        ChoreCard(
+                                            chore = chore,
+                                            assigneeName = assignee,
+                                            rotationLabel = rotationNames,
+                                            onComplete = { onOpenCompleteDialog(chore) },
+                                            onRemind = { onRemindChore(chore) },
+                                            onDelete = { deletingChore = chore }
+                                        )
+                                    }
+                                }
                             }
-                            items((1..7).toList()) { day ->
-                                FilterChip(
-                                    selected = state.selectedDayOfWeek == day,
-                                    onClick = { onSelectDay(day) },
-                                    label = { Text(dayOfWeekShort(day)) }
-                                )
-                            }
                         }
-                    }
 
-                    if (state.filteredChores.isEmpty()) {
-                        item {
-                            Text(
-                                text = "Không có việc nhà nào được xếp vào ngày này.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        items(state.filteredChores, key = { it.id }) { chore ->
-                            val assignee = memberById[chore.assignedUserId]?.displayName ?: "Thành viên"
-                            val rotationNames = chore.rotationOrder
-                                .mapNotNull { memberById[it]?.displayName }
-                                .joinToString(" → ")
-                            ChoreCard(
-                                chore = chore,
-                                assigneeName = assignee,
-                                rotationLabel = rotationNames,
-                                onComplete = { onOpenCompleteDialog(chore) },
-                                onRemind = { onRemindChore(chore) },
-                                onDelete = { onDeleteChore(chore.id) }
-                            )
-                        }
-                    }
+                        ChoresTab.RANKING -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item {
+                                    LeaderboardCard(entries = state.leaderboard)
+                                }
 
-                    if (state.logs.isNotEmpty()) {
-                        item {
-                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Lịch sử hoàn thành gần đây",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    state.logs.take(6).forEach { log ->
-                                        val who = memberById[log.completedByUserId]?.displayName ?: "Thành viên"
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                item {
+                                    OutlinedCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = ColivingCardShape,
+                                        colors = CardDefaults.outlinedCardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        ),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Icon(
-                                                Icons.Default.CheckCircle,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
                                             Text(
-                                                text = "$who đã xong \"${log.choreTitle}\"",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.weight(1f)
+                                                text = "Lịch sử hoàn thành gần đây",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold
                                             )
-                                            if (!log.proofImageUrl.isNullOrBlank()) {
-                                                Icon(
-                                                    Icons.Default.CameraAlt,
-                                                    contentDescription = "Có ảnh minh chứng",
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = MaterialTheme.colorScheme.secondary
+                                            if (state.logs.isEmpty()) {
+                                                Text(
+                                                    text = "Chưa có lượt hoàn thành nào được ghi nhận.",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
+                                            } else {
+                                                state.logs.take(10).forEachIndexed { idx, log ->
+                                                    val who = memberById[log.completedByUserId]?.displayName ?: "Thành viên"
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                            tint = MaterialTheme.colorScheme.secondary
+                                                        )
+                                                        Text(
+                                                            text = "$who đã xong \"${log.choreTitle}\"",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        if (!log.proofImageUrl.isNullOrBlank()) {
+                                                            Icon(
+                                                                Icons.Default.CameraAlt,
+                                                                contentDescription = "Có ảnh minh chứng",
+                                                                modifier = Modifier.size(14.dp),
+                                                                tint = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+                                                    }
+                                                    if (idx < state.logs.take(10).lastIndex) {
+                                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -245,6 +317,18 @@ internal fun ChoresContent(
                         onConfirm = { proof -> onCompleteChore(chore, proof) }
                     )
                 }
+
+                deletingChore?.let { chore ->
+                    ColivingConfirmDialog(
+                        title = "Xoá việc nhà?",
+                        message = "Xoá lịch \"${chore.title}\" khỏi danh sách trực nhật của phòng?",
+                        onConfirm = {
+                            onDeleteChore(chore.id)
+                            deletingChore = null
+                        },
+                        onDismiss = { deletingChore = null }
+                    )
+                }
             }
         }
     }
@@ -252,58 +336,80 @@ internal fun ChoresContent(
 
 @Composable
 private fun LeaderboardCard(entries: List<ChoreLeaderboardEntry>) {
-    ElevatedCard(
+    val maxCount = entries.maxOfOrNull { it.completedCount }?.coerceAtLeast(1) ?: 1
+    OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-        )
+        shape = ColivingCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.EmojiEvents,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    tint = MaterialTheme.colorScheme.tertiary
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Bảng xếp hạng \"Người chăm nhất tháng\"",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    text = "Bảng xếp hạng tháng này",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
-            entries.forEachIndexed { idx, entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "#${idx + 1}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.width(28.dp)
-                        )
-                        MemberAvatar(entry.user.displayName, size = 28)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = entry.user.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
+            if (entries.isEmpty()) {
+                Text(
+                    text = "Chưa có dữ liệu xếp hạng.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                entries.forEachIndexed { idx, entry ->
+                    val (rankBg, rankFg) = when (idx) {
+                        0 -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                        1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StatusPill(
+                                text = "#${idx + 1}",
+                                containerColor = rankBg,
+                                contentColor = rankFg
+                            )
+                            MemberAvatar(entry.user.displayName, size = 30)
+                            Text(
+                                text = entry.user.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${entry.completedCount} việc",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { entry.completedCount.toFloat() / maxCount.toFloat() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
                         )
                     }
-                    Text(
-                        text = "${entry.completedCount} việc",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
                 }
             }
         }
@@ -319,10 +425,17 @@ private fun ChoreCard(
     onRemind: () -> Unit,
     onDelete: () -> Unit
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ColivingCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -338,19 +451,32 @@ private fun ChoreCard(
                     text = chore.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá việc", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "Xoá việc",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            Text(
-                text = "Lượt hiện tại: $assigneeName",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MemberAvatar(assigneeName, size = 26)
+                Text(
+                    text = "Lượt hiện tại: $assigneeName",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
             if (rotationLabel.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,12 +499,12 @@ private fun ChoreCard(
                 Button(onClick = onComplete, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Hoàn thành")
+                    Text("Hoàn thành", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(onClick = onRemind) {
                     Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Nhắc")
+                    Text("Nhắc", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -401,11 +527,15 @@ private fun CreateChoreDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tạo việc nhà lặp hàng tuần") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Tên công việc") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Ngày lặp lại trong tuần", style = MaterialTheme.typography.labelMedium)

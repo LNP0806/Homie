@@ -1,8 +1,11 @@
 package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HomeWork
@@ -23,7 +27,6 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,12 +38,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -95,6 +101,7 @@ internal fun AdminDashboardContent(
             )
             else -> {
                 val metrics = state.metrics
+                val scheme = MaterialTheme.colorScheme
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -124,12 +131,16 @@ internal fun AdminDashboardContent(
                                     title = "Người dùng mới",
                                     value = metrics.newUsers.toString(),
                                     icon = Icons.Default.People,
+                                    iconBg = scheme.primaryContainer,
+                                    iconTint = scheme.onPrimaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 KpiCard(
                                     title = "Tin đăng mới",
                                     value = metrics.newListings.toString(),
                                     icon = Icons.Default.HomeWork,
+                                    iconBg = scheme.secondaryContainer,
+                                    iconTint = scheme.onSecondaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -141,12 +152,16 @@ internal fun AdminDashboardContent(
                                     title = "Lượt ghép đôi",
                                     value = metrics.totalMatches.toString(),
                                     icon = Icons.Default.Favorite,
+                                    iconBg = scheme.tertiaryContainer,
+                                    iconTint = scheme.onTertiaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 KpiCard(
                                     title = "Báo cáo chờ xử lý",
                                     value = metrics.openReports.toString(),
                                     icon = Icons.Default.ReportProblem,
+                                    iconBg = if (metrics.openReports > 0) scheme.errorContainer else scheme.surfaceVariant,
+                                    iconTint = if (metrics.openReports > 0) scheme.onErrorContainer else scheme.onSurfaceVariant,
                                     highlightError = metrics.openReports > 0,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -165,7 +180,12 @@ internal fun AdminDashboardContent(
                             ) {
                                 Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Duyệt (${metrics.pendingKyc + metrics.openReports})")
+                                Text(
+                                    text = "Kiểm duyệt (${metrics.pendingKyc + metrics.openReports})",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             OutlinedButton(
                                 onClick = { onNavigate(HomieRoutes.ADMIN_MANAGEMENT) },
@@ -173,20 +193,31 @@ internal fun AdminDashboardContent(
                             ) {
                                 Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Quản lý")
+                                Text(
+                                    text = "Quản trị",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
 
                     item {
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AdminCardShape,
+                            colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                            border = BorderStroke(1.dp, scheme.outlineVariant)
+                        ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "Tỉ lệ xác minh KYC",
@@ -196,18 +227,21 @@ internal fun AdminDashboardContent(
                                     Text(
                                         text = "${metrics.verificationRatePercent}% (${metrics.verifiedUsers}/${metrics.totalUsers})",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = scheme.secondary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 LinearProgressIndicator(
                                     progress = { metrics.verificationRatePercent / 100f },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(CircleShape)
                                 )
                                 Text(
                                     text = "Đang có ${metrics.pendingKyc} hồ sơ KYC chờ duyệt.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -218,10 +252,15 @@ internal fun AdminDashboardContent(
                     }
 
                     item {
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AdminCardShape,
+                            colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                            border = BorderStroke(1.dp, scheme.outlineVariant)
+                        ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     text = "Khu vực có nhiều tin đăng nhất",
@@ -232,12 +271,12 @@ internal fun AdminDashboardContent(
                                     Text(
                                         text = "Chưa có dữ liệu tin đăng.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = scheme.onSurfaceVariant
                                     )
                                 } else {
                                     val maxCount = metrics.topDistricts.maxOf { it.count }.coerceAtLeast(1)
                                     metrics.topDistricts.forEach { d ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -251,7 +290,10 @@ internal fun AdminDashboardContent(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { d.count.toFloat() / maxCount.toFloat() },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(CircleShape)
                                             )
                                         }
                                     }
@@ -270,39 +312,50 @@ private fun KpiCard(
     title: String,
     value: String,
     icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
     modifier: Modifier = Modifier,
     highlightError: Boolean = false
 ) {
-    val container = if (highlightError) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val content = if (highlightError) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
-    ElevatedCard(
+    val scheme = MaterialTheme.colorScheme
+    OutlinedCard(
         modifier = modifier,
-        colors = CardDefaults.elevatedCardColors(containerColor = container)
+        shape = AdminCardShape,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = if (highlightError) scheme.errorContainer.copy(alpha = 0.28f) else scheme.surface
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlightError) scheme.error.copy(alpha = 0.45f) else scheme.outlineVariant
+        )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = content)
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = content
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = content
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = iconTint)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (highlightError) scheme.error else scheme.onSurface
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -314,25 +367,54 @@ private fun TrendChartCard(
 ) {
     val barColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AdminCardShape,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Xu hướng hoạt động ($rangeLabel)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Xu hướng hoạt động",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                AdminPill(
+                    text = rangeLabel,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (points.isNotEmpty()) {
                 val maxVal = points.maxOf { it.count }.coerceAtLeast(1)
+                // Numeric value labels above each bar
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    points.forEach { pt ->
+                        Text(
+                            text = pt.count.toString(),
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(110.dp)
+                        .height(104.dp)
                 ) {
                     val slotWidth = size.width / points.size
-                    val barWidth = (slotWidth * 0.45f).coerceAtMost(36.dp.toPx())
+                    val barWidth = (slotWidth * 0.44f).coerceAtMost(36.dp.toPx())
                     points.forEachIndexed { idx, pt ->
                         val ratio = pt.count.toFloat() / maxVal.toFloat()
                         val h = (size.height * ratio).coerceAtLeast(6.dp.toPx())
@@ -341,13 +423,13 @@ private fun TrendChartCard(
                             color = trackColor,
                             topLeft = Offset(left, 0f),
                             size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(6f, 6f)
+                            cornerRadius = CornerRadius(8f, 8f)
                         )
                         drawRoundRect(
                             color = barColor,
                             topLeft = Offset(left, size.height - h),
                             size = Size(barWidth, h),
-                            cornerRadius = CornerRadius(6f, 6f)
+                            cornerRadius = CornerRadius(8f, 8f)
                         )
                     }
                 }

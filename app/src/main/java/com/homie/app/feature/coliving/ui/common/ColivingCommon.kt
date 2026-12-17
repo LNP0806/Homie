@@ -4,11 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,7 +23,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.data.session.SessionState
@@ -37,9 +45,12 @@ import kotlinx.coroutines.flow.map
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.abs
 
 internal const val COLIVING_NOT_SIGNED_IN = "Bạn chưa đăng nhập"
 internal const val NO_HOUSEHOLD_MESSAGE = "Bạn chưa tham gia phòng chung nào"
+
+internal val ColivingCardShape = RoundedCornerShape(16.dp)
 
 internal fun SessionRepository.colivingUserIdFlow(): Flow<String?> =
     state.map { (it as? SessionState.SignedIn)?.uid }.distinctUntilChanged()
@@ -47,6 +58,19 @@ internal fun SessionRepository.colivingUserIdFlow(): Flow<String?> =
 internal fun formatVnd(amountVnd: Long): String {
     val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"))
     return "${formatter.format(amountVnd)}đ"
+}
+
+internal fun formatVndCompact(amountVnd: Long): String = when {
+    amountVnd >= 1_000_000L -> {
+        val millions = amountVnd / 1_000_000.0
+        if (amountVnd % 1_000_000L == 0L) {
+            "${amountVnd / 1_000_000L}tr"
+        } else {
+            String.format(Locale.forLanguageTag("vi-VN"), "%.1ftr", millions)
+        }
+    }
+    amountVnd >= 1_000L -> "${amountVnd / 1_000L}k"
+    else -> "${amountVnd}đ"
 }
 
 internal fun dayOfWeekLabel(dayOfWeek: Int): String = when (dayOfWeek) {
@@ -120,9 +144,18 @@ internal fun ColivingScaffold(
     }
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text(text = title) },
+                title = {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -130,7 +163,11 @@ internal fun ColivingScaffold(
                         }
                     }
                 },
-                actions = actions
+                actions = actions,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -141,17 +178,23 @@ internal fun ColivingScaffold(
 
 @Composable
 internal fun MemberAvatar(name: String, modifier: Modifier = Modifier, size: Int = 36) {
+    val scheme = MaterialTheme.colorScheme
+    val (bg, fg) = when (abs(name.hashCode()) % 3) {
+        0 -> scheme.primaryContainer to scheme.onPrimaryContainer
+        1 -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+    }
     Box(
         modifier = modifier
             .size(size.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.titleSmall,
+            style = if (size <= 28) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer
+            color = fg
         )
     }
 }
@@ -165,7 +208,7 @@ internal fun StatusPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = RoundedCornerShape(8.dp),
         color = containerColor
     ) {
         Text(
@@ -173,7 +216,43 @@ internal fun StatusPill(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = contentColor
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+@Composable
+internal fun ColivingConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Xoá",
+    isDestructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = if (isDestructive) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                }
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Huỷ") }
+        }
+    )
 }

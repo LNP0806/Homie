@@ -1,6 +1,7 @@
 package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,6 +64,13 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.AdminAgreementTemplate
 import com.homie.app.feature.admin.data.AdminCategory
 import com.homie.app.feature.admin.data.CategoryType
+
+private sealed interface PendingAdminDelete {
+    data class UserItem(val uid: String, val name: String) : PendingAdminDelete
+    data class ListingItem(val id: String, val title: String) : PendingAdminDelete
+    data class CategoryItem(val id: String, val name: String) : PendingAdminDelete
+    data class TemplateItem(val id: String, val name: String) : PendingAdminDelete
+}
 
 @Composable
 fun AdminManagementScreen(
@@ -115,8 +127,10 @@ internal fun AdminManagementContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
+    var pendingDelete by remember { mutableStateOf<PendingAdminDelete?>(null) }
+
     AdminScaffold(
-        title = "Quản lý hệ thống",
+        title = "Quản trị hệ thống",
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown
@@ -134,12 +148,15 @@ internal fun AdminManagementContent(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    PrimaryTabRow(selectedTabIndex = state.selectedTab.ordinal) {
+                    PrimaryTabRow(
+                        selectedTabIndex = state.selectedTab.ordinal,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
                         ManagementTab.entries.forEach { tab ->
                             Tab(
                                 selected = state.selectedTab == tab,
                                 onClick = { onSelectTab(tab) },
-                                text = { Text(tab.label) }
+                                text = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -151,7 +168,9 @@ internal fun AdminManagementContent(
                             onSelectUserStatus = onSelectUserStatus,
                             onToggleRole = onToggleUserRole,
                             onToggleVisibility = onToggleUserVisibility,
-                            onDeleteUser = onDeleteUser
+                            onRequestDeleteUser = { user ->
+                                pendingDelete = PendingAdminDelete.UserItem(user.uid, user.displayName)
+                            }
                         )
 
                         ManagementTab.LISTINGS -> ListingsTab(
@@ -160,7 +179,9 @@ internal fun AdminManagementContent(
                             onSelectListingStatus = onSelectListingStatus,
                             onToggleOnlyScamFlagged = onToggleOnlyScamFlagged,
                             onToggleHidden = onToggleListingHidden,
-                            onDeleteListing = onDeleteListing
+                            onRequestDeleteListing = { listing ->
+                                pendingDelete = PendingAdminDelete.ListingItem(listing.id, listing.title)
+                            }
                         )
 
                         ManagementTab.CONFIG -> ConfigTab(
@@ -169,8 +190,12 @@ internal fun AdminManagementContent(
                             onOpenAddCategory = { onOpenDialog(ManagementDialog.ADD_CATEGORY) },
                             onOpenAddTemplate = { onOpenDialog(ManagementDialog.ADD_TEMPLATE) },
                             onToggleCategoryActive = onToggleCategoryActive,
-                            onDeleteCategory = onDeleteCategory,
-                            onDeleteTemplate = onDeleteTemplate
+                            onRequestDeleteCategory = { cat ->
+                                pendingDelete = PendingAdminDelete.CategoryItem(cat.id, cat.name)
+                            },
+                            onRequestDeleteTemplate = { tpl ->
+                                pendingDelete = PendingAdminDelete.TemplateItem(tpl.id, tpl.name)
+                            }
                         )
                     }
                 }
@@ -181,6 +206,29 @@ internal fun AdminManagementContent(
                     onAddCategory = onAddCategory,
                     onAddTemplate = onAddTemplate
                 )
+
+                pendingDelete?.let { target ->
+                    val (title, message) = when (target) {
+                        is PendingAdminDelete.UserItem -> "Xoá tài khoản?" to "Tài khoản \"${target.name}\" sẽ bị xoá khỏi hệ thống."
+                        is PendingAdminDelete.ListingItem -> "Xoá tin đăng?" to "Tin \"${target.title}\" sẽ bị xoá vĩnh viễn."
+                        is PendingAdminDelete.CategoryItem -> "Xoá danh mục?" to "Danh mục \"${target.name}\" sẽ bị gỡ khỏi cấu hình."
+                        is PendingAdminDelete.TemplateItem -> "Xoá mẫu thoả thuận?" to "Mẫu \"${target.name}\" sẽ bị xoá khỏi danh sách."
+                    }
+                    AdminConfirmDialog(
+                        title = title,
+                        message = message,
+                        onConfirm = {
+                            when (target) {
+                                is PendingAdminDelete.UserItem -> onDeleteUser(target.uid)
+                                is PendingAdminDelete.ListingItem -> onDeleteListing(target.id)
+                                is PendingAdminDelete.CategoryItem -> onDeleteCategory(target.id)
+                                is PendingAdminDelete.TemplateItem -> onDeleteTemplate(target.id)
+                            }
+                            pendingDelete = null
+                        },
+                        onDismiss = { pendingDelete = null }
+                    )
+                }
             }
         }
     }
@@ -193,8 +241,9 @@ private fun UsersTab(
     onSelectUserStatus: (String?) -> Unit,
     onToggleRole: (String) -> Unit,
     onToggleVisibility: (String) -> Unit,
-    onDeleteUser: (String) -> Unit
+    onRequestDeleteUser: (User) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -235,10 +284,15 @@ private fun UsersTab(
             }
         }
         items(state.filteredUsers, key = { it.uid }) { user ->
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AdminCardShape,
+                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -246,20 +300,33 @@ private fun UsersTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(user.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = user.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = user.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                        Spacer(Modifier.width(8.dp))
                         AdminPill(
                             text = if (user.role == UserRole.ADMIN) "ADMIN" else verificationStatusLabel(user.verificationStatus),
                             containerColor = if (user.role == UserRole.ADMIN) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                scheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.secondaryContainer
+                                scheme.secondaryContainer
                             },
                             contentColor = if (user.role == UserRole.ADMIN) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                scheme.onPrimaryContainer
                             } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                                scheme.onSecondaryContainer
                             }
                         )
                     }
@@ -269,17 +336,17 @@ private fun UsersTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(onClick = { onToggleRole(user.uid) }) {
-                            Text(if (user.role == UserRole.ADMIN) "Hạ quyền User" else "Cấp Admin")
+                            Text(if (user.role == UserRole.ADMIN) "Hạ quyền User" else "Cấp Admin", maxLines = 1)
                         }
                         IconButton(onClick = { onToggleVisibility(user.uid) }) {
                             Icon(
                                 imageVector = if (user.isProfileVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = "Ẩn/hiện hồ sơ"
+                                contentDescription = if (user.isProfileVisible) "Ẩn hồ sơ" else "Hiện hồ sơ"
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onDeleteUser(user.uid) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tài khoản", tint = MaterialTheme.colorScheme.error)
+                        IconButton(onClick = { onRequestDeleteUser(user) }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tài khoản", tint = scheme.error)
                         }
                     }
                 }
@@ -295,8 +362,9 @@ private fun ListingsTab(
     onSelectListingStatus: (String?) -> Unit,
     onToggleOnlyScamFlagged: () -> Unit,
     onToggleHidden: (String, String) -> Unit,
-    onDeleteListing: (String) -> Unit
+    onRequestDeleteListing: (Listing) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -341,10 +409,18 @@ private fun ListingsTab(
             }
         }
         items(state.filteredListings, key = { it.id }) { listing ->
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AdminCardShape,
+                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (listing.aiScamFlagged) scheme.error.copy(alpha = 0.45f) else scheme.outlineVariant
+                )
+            ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -355,26 +431,40 @@ private fun ListingsTab(
                             text = listing.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(Modifier.width(8.dp))
                         AdminPill(
                             text = listingStatusLabel(listing.status),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            containerColor = scheme.secondaryContainer,
+                            contentColor = scheme.onSecondaryContainer
                         )
                     }
                     Text(
                         text = "${formatAdminVnd(listing.pricePerMonthVnd)}/tháng • ${listing.district} • ${listing.viewCount} lượt xem",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
                     if (listing.aiScamFlagged) {
-                        Text(
-                            text = "⚠ AI cảnh báo: ${listing.aiScamReason}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = scheme.error
+                            )
+                            Text(
+                                text = "AI cảnh báo: ${listing.aiScamReason}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -382,11 +472,11 @@ private fun ListingsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(onClick = { onToggleHidden(listing.id, listing.status) }) {
-                            Text(if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin")
+                            Text(if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin", maxLines = 1)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onDeleteListing(listing.id) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tin", tint = MaterialTheme.colorScheme.error)
+                        IconButton(onClick = { onRequestDeleteListing(listing) }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tin", tint = scheme.error)
                         }
                     }
                 }
@@ -402,9 +492,10 @@ private fun ConfigTab(
     onOpenAddCategory: () -> Unit,
     onOpenAddTemplate: () -> Unit,
     onToggleCategoryActive: (String) -> Unit,
-    onDeleteCategory: (String) -> Unit,
-    onDeleteTemplate: (String) -> Unit
+    onRequestDeleteCategory: (AdminCategory) -> Unit,
+    onRequestDeleteTemplate: (AdminAgreementTemplate) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -425,20 +516,30 @@ private fun ConfigTab(
             }
         }
         items(categories, key = { it.id }) { cat ->
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AdminCardShape,
+                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(categoryTypeLabel(cat.type), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(categoryTypeLabel(cat.type), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                     }
                     Switch(checked = cat.isActive, onCheckedChange = { onToggleCategoryActive(cat.id) })
-                    IconButton(onClick = { onDeleteCategory(cat.id) }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá danh mục", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { onRequestDeleteCategory(cat) }) {
+                        Icon(
+                            Icons.Default.DeleteOutline,
+                            contentDescription = "Xoá danh mục",
+                            modifier = Modifier.size(18.dp),
+                            tint = scheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -461,22 +562,27 @@ private fun ConfigTab(
             }
         }
         items(templates, key = { it.id }) { tpl ->
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AdminCardShape,
+                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(tpl.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (tpl.description.isNotBlank()) {
-                            Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         }
-                        Text("Giờ yên tĩnh: ${tpl.defaultQuietHours}", style = MaterialTheme.typography.labelSmall)
+                        Text("Giờ yên tĩnh: ${tpl.defaultQuietHours}", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onDeleteTemplate(tpl.id) }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá mẫu", tint = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { onRequestDeleteTemplate(tpl) }) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá mẫu", tint = scheme.error)
                     }
                 }
             }
@@ -499,7 +605,10 @@ private fun ManagementDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Thêm danh mục mới") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(CategoryType.all) { t ->
                                 FilterChip(
@@ -513,6 +622,7 @@ private fun ManagementDialogs(
                             value = name,
                             onValueChange = { name = it },
                             label = { Text("Tên danh mục") },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -533,13 +643,16 @@ private fun ManagementDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text("Thêm mẫu thoả thuận mới") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên mẫu") })
-                        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả ngắn") })
-                        OutlinedTextField(value = utility, onValueChange = { utility = it }, label = { Text("Chia điện nước") })
-                        OutlinedTextField(value = quiet, onValueChange = { quiet = it }, label = { Text("Giờ yên tĩnh") })
-                        OutlinedTextField(value = guest, onValueChange = { guest = it }, label = { Text("Khách qua đêm") })
-                        OutlinedTextField(value = pet, onValueChange = { pet = it }, label = { Text("Thú cưng") })
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên mẫu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả ngắn") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = utility, onValueChange = { utility = it }, label = { Text("Chia điện nước") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = quiet, onValueChange = { quiet = it }, label = { Text("Giờ yên tĩnh") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = guest, onValueChange = { guest = it }, label = { Text("Khách qua đêm") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = pet, onValueChange = { pet = it }, label = { Text("Thú cưng") }, modifier = Modifier.fillMaxWidth())
                     }
                 },
                 confirmButton = {
