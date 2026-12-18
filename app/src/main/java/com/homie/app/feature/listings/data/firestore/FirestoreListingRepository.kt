@@ -120,8 +120,7 @@ class FirestoreListingRepository(
                     resolved += rawUri
                 } else {
                     val fileRef = storageRef.child("listings/$listingId/${index}_${UUID.randomUUID()}.jpg")
-                    fileRef.putFile(Uri.parse(rawUri)).await()
-                    resolved += fileRef.downloadUrl.await().toString()
+                    resolved += fileRef.uploadImage(Uri.parse(rawUri))
                 }
             }
             resolved

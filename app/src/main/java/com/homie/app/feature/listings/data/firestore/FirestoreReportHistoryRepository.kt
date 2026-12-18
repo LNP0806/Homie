@@ -90,8 +90,7 @@ class FirestoreReportHistoryRepository(
                 uploadedUrls += rawUri
             } else {
                 val fileRef = storageRef.child("reports/${doc.id}/${idx}_${UUID.randomUUID()}.jpg")
-                fileRef.putFile(Uri.parse(rawUri)).await()
-                uploadedUrls += fileRef.downloadUrl.await().toString()
+                uploadedUrls += fileRef.uploadImage(Uri.parse(rawUri))
             }
         }
 
