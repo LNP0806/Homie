@@ -1,7 +1,12 @@
 package com.homie.app.feature.matching.di
 
 import com.google.firebase.firestore.FirebaseFirestore
+import com.homie.app.BuildConfig
 import com.homie.app.core.di.DataSourceMode
+import com.homie.app.feature.matching.autopilot.AutopilotPlanner
+import com.homie.app.feature.matching.autopilot.FirebaseAutopilotPlanner
+import com.homie.app.feature.matching.autopilot.GeminiRestAutopilotPlanner
+import com.homie.app.feature.matching.autopilot.UnavailableAutopilotPlanner
 import com.homie.app.feature.matching.data.AiAssistantRepository
 import com.homie.app.feature.matching.data.AppointmentRepository
 import com.homie.app.feature.matching.data.ChatRepository
@@ -89,4 +94,13 @@ object MatchingModule {
         fake: Provider<FakeAiAssistantRepository>
     ): AiAssistantRepository =
         cloud(mode, db)?.let { FirebaseAiAssistantRepository(it, GeminiTextGenerator()) } ?: fake.get()
+
+    /** Autopilot planner: Firebase AI Logic in cloud mode, Gemini REST in FAKE mode with a key, else none. */
+    @Provides
+    @Singleton
+    fun provideAutopilotPlanner(mode: DataSourceMode, db: FirebaseFirestore?): AutopilotPlanner = when {
+        cloud(mode, db) != null -> FirebaseAutopilotPlanner()
+        BuildConfig.GEMINI_API_KEY.isNotBlank() -> GeminiRestAutopilotPlanner(BuildConfig.GEMINI_API_KEY)
+        else -> UnavailableAutopilotPlanner()
+    }
 }

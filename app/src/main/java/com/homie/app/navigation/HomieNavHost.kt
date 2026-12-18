@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -46,6 +48,9 @@ import com.homie.app.feature.listings.ui.MapViewScreen
 import com.homie.app.feature.listings.ui.MyAndSavedListingsScreen
 import com.homie.app.feature.listings.ui.ReportAndHistoryScreen
 import com.homie.app.feature.listings.ui.SearchFilterScreen
+import com.homie.app.feature.matching.autopilot.AutopilotViewModel
+import com.homie.app.feature.matching.autopilot.ui.AutopilotOverlay
+import com.homie.app.feature.matching.autopilot.ui.autopilotTouchObserver
 import com.homie.app.feature.matching.ui.AiAssistantScreen
 import com.homie.app.feature.matching.ui.AppointmentsScreen
 import com.homie.app.feature.matching.ui.ChatScreen
@@ -84,24 +89,34 @@ fun HomieApp(
             launchSingleTop = true
         }
     }
+    val navigateTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     val navigateBack: () -> Unit = { navController.popBackStack() }
+    val autopilot = hiltViewModel<AutopilotViewModel>()
 
     Scaffold(
+        floatingActionButton = {
+            AutopilotOverlay(
+                viewModel = autopilot,
+                showMic = currentRoute in HomieRoutes.topLevelTabs,
+                navigateTo = { route -> if (route in HomieRoutes.topLevelTabs) navigateTab(route) else navigateTo(route) }
+            )
+        },
+        floatingActionButtonPosition = FabPosition.Center,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(modifier = Modifier.autopilotTouchObserver(autopilot::onUserTouch)) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateTab(tab.route) },
                             icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
                             label = {
                                 Text(
@@ -121,7 +136,7 @@ fun HomieApp(
         NavHost(
             navController = navController,
             startDestination = HomieRoutes.HOME_FEED,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding).autopilotTouchObserver(autopilot::onUserTouch)
         ) {
             // Module 1: Identity & Trust
             composable(HomieRoutes.ONBOARDING_AUTH) {
@@ -218,7 +233,7 @@ fun HomieApp(
                 ReviewsScreen(onBack = navigateBack)
             }
             composable(HomieRoutes.AI_ASSISTANT) {
-                AiAssistantScreen(onBack = navigateBack)
+                AiAssistantScreen(onBack = navigateBack, onVoiceCommand = autopilot::requestMic)
             }
 
             // Module 4: Co-living & Admin

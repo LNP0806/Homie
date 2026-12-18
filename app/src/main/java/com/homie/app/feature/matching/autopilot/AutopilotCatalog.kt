@@ -1,0 +1,63 @@
+package com.homie.app.feature.matching.autopilot
+
+import com.homie.app.navigation.HomieRoutes
+
+/** A screen autopilot may open: a stable [id] (what the model sees), its [route] and Vietnamese [label]. */
+data class AutopilotScreen(val id: String, val route: String, val label: String)
+
+/**
+ * The argument-free user screens autopilot can open. Admin screens, the sign-in onboarding screen and
+ * screens that need an argument (chat, listing detail, other user's profile) are deliberately absent.
+ */
+object AutopilotCatalog {
+
+    val screens: List<AutopilotScreen> = listOf(
+        AutopilotScreen("home_feed", HomieRoutes.HOME_FEED, "Khám phá"),
+        AutopilotScreen("lifestyle_quiz", HomieRoutes.LIFESTYLE_QUIZ, "Bài trắc nghiệm lối sống"),
+        AutopilotScreen("my_profile", HomieRoutes.MY_PROFILE, "Hồ sơ của tôi"),
+        AutopilotScreen("kyc", HomieRoutes.KYC_VERIFICATION, "Xác minh danh tính"),
+        AutopilotScreen("notifications", HomieRoutes.NOTIFICATIONS, "Thông báo"),
+        AutopilotScreen("settings", HomieRoutes.SETTINGS_PRIVACY, "Cài đặt & quyền riêng tư"),
+        AutopilotScreen("create_listing", HomieRoutes.CREATE_EDIT_LISTING, "Đăng tin"),
+        AutopilotScreen("search", HomieRoutes.SEARCH_FILTER, "Tìm kiếm & bộ lọc"),
+        AutopilotScreen("map", HomieRoutes.MAP_VIEW, "Bản đồ"),
+        AutopilotScreen("my_listings", HomieRoutes.MY_AND_SAVED_LISTINGS, "Tin của tôi & đã lưu"),
+        AutopilotScreen("reports", HomieRoutes.REPORT_AND_HISTORY, "Báo cáo & lịch sử"),
+        AutopilotScreen("match_explorer", HomieRoutes.MATCH_EXPLORER, "Ghép đôi"),
+        AutopilotScreen("matches", HomieRoutes.MATCHES_AND_REQUESTS, "Nhắn tin"),
+        AutopilotScreen("appointments", HomieRoutes.APPOINTMENTS, "Lịch hẹn"),
+        AutopilotScreen("squad", HomieRoutes.SQUAD, "Nhóm thuê chung"),
+        AutopilotScreen("reviews", HomieRoutes.REVIEWS, "Đánh giá"),
+        AutopilotScreen("ai_assistant", HomieRoutes.AI_ASSISTANT, "Trợ lý AI"),
+        AutopilotScreen("agreement", HomieRoutes.AGREEMENT, "Thỏa thuận ở ghép"),
+        AutopilotScreen("split_expenses", HomieRoutes.SPLIT_EXPENSES, "Chia chi phí"),
+        AutopilotScreen("chores", HomieRoutes.CHORES, "Việc nhà"),
+        AutopilotScreen("household_board", HomieRoutes.HOUSEHOLD_BOARD, "Phòng chung")
+    )
+
+    private val byId = screens.associateBy { it.id }
+
+    fun find(id: String?): AutopilotScreen? = id?.let { byId[it.trim()] }
+
+    const val FUNCTION_NAVIGATE = "navigate"
+    const val FUNCTION_ANSWER = "answer"
+    const val ARG_SCREEN = "screen"
+    const val ARG_TEXT = "text"
+
+    const val REJECTED_REASON = "Mình chưa thể mở màn này."
+
+    /** Chips shown when the command is not understood. */
+    val exampleCommands = listOf("mở lịch hẹn", "mở trợ lý AI", "mở bản đồ")
+
+    val NAVIGATE_DESCRIPTION = "Mở một màn hình của ứng dụng Homie."
+    val ANSWER_DESCRIPTION = "Trả lời ngắn bằng văn bản khi người dùng hỏi mà không cần mở màn hình nào."
+
+    val SYSTEM_INSTRUCTION: String = buildString {
+        append("Bạn là Autopilot của ứng dụng Homie: người dùng nói một câu lệnh và bạn chuyển nó thành các lời gọi hàm. ")
+        append("Chỉ dùng hàm navigate (mở màn hình) và answer (trả lời ngắn bằng tiếng Việt). ")
+        append("Nếu lệnh gồm nhiều việc, trả về nhiều lời gọi hàm theo đúng thứ tự thực hiện. ")
+        append("Dùng answer cho câu hỏi không cần mở màn hình. Không bao giờ bịa ra màn hình ngoài danh sách sau: ")
+        append(screens.joinToString("; ") { "${it.id} = ${it.label}" })
+        append(". Nếu không hiểu lệnh hoặc lệnh ngoài khả năng, không gọi hàm nào.")
+    }
+}
