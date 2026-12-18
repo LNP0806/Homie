@@ -32,7 +32,7 @@ class FirestoreSquadRepository(
 
     /** voterUid -> listingId voted for. */
     private fun votesOf(squadId: String): Flow<Map<String, String>> =
-        votes(squadId).asSnapshotFlow().map { docs ->
+        votes(squadId).asSnapshotFlow().retryOnPermissionDenied().map { docs ->
             docs.mapNotNull { doc -> doc.getString("listingId")?.let { doc.id to it } }.toMap()
         }
 

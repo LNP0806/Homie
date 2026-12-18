@@ -16,6 +16,9 @@ interface SessionRepository {
 
     fun signOut()
 
+    /** True when the app must show a sign-in screen while [state] is signed out (real Firebase auth or mock login). */
+    val requiresSignIn: Boolean get() = false
+
     /** True only for the debug-only mock login session (see DemoSessionRepository). */
     val isMockLogin: Boolean get() = false
 

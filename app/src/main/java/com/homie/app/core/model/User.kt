@@ -1,5 +1,7 @@
 package com.homie.app.core.model
 
+import com.google.firebase.firestore.PropertyName
+
 /**
  * Firestore document: users/{uid}
  */
@@ -19,7 +21,7 @@ data class User(
     val verificationStatus: String = VerificationStatus.UNVERIFIED,
     val badges: List<String> = emptyList(),
     val trustScore: Double = 5.0,
-    val isProfileVisible: Boolean = true,
+    @get:PropertyName("isProfileVisible") @set:PropertyName("isProfileVisible") var isProfileVisible: Boolean = true,
     val fcmToken: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()

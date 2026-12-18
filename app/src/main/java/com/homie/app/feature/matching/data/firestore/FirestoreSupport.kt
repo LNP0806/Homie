@@ -7,13 +7,16 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.homie.app.core.data.FirestoreCollections
+import com.homie.app.core.data.closeListener
 import com.homie.app.core.data.firestoreCall
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.LifestyleProfile
 import com.homie.app.core.model.User
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import com.google.android.gms.tasks.Task
@@ -58,7 +61,7 @@ internal suspend fun Task<Void>.awaitAck() {
 internal fun DocumentReference.asSnapshotFlow(): Flow<DocumentSnapshot> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
-            close(error)
+            closeListener(error)
         } else if (snapshot != null) {
             trySend(snapshot)
         }
@@ -70,13 +73,34 @@ internal fun DocumentReference.asSnapshotFlow(): Flow<DocumentSnapshot> = callba
 internal fun Query.asSnapshotFlow(): Flow<List<DocumentSnapshot>> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
-            close(error)
+            closeListener(error)
         } else if (snapshot != null) {
             trySend(snapshot.documents)
         }
     }
     awaitClose { registration.remove() }
 }
+
+internal fun isPermissionDenied(cause: Throwable): Boolean =
+    cause is FirebaseFirestoreException && cause.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+
+/**
+ * Re-subscribes after PERMISSION_DENIED, up to [maxRetries] times. A child listener (squad_votes) whose rules read the
+ * parent document is rejected when it starts before that parent write has reached the server; a moment later it works.
+ */
+internal fun <T> Flow<T>.retryOnPermissionDenied(
+    maxRetries: Int = 5,
+    delayMs: Long = 400L,
+    isDenied: (Throwable) -> Boolean = ::isPermissionDenied
+): Flow<T> =
+    retryWhen { cause, attempt ->
+        if (isDenied(cause) && attempt < maxRetries) {
+            delay(delayMs)
+            true
+        } else {
+            false
+        }
+    }
 
 private const val WHERE_IN_LIMIT = 10
 

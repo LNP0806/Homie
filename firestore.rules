@@ -52,8 +52,13 @@ service cloud.firestore {
 
       allow read: if isSignedIn();
       allow create: if isUser(uid) && safePrivilegedDefaults(request.resource.data);
-      allow update: if isUser(uid)
-        && !changedKeys().hasAny(['role', 'verificationStatus', 'badges', 'trustScore']);
+      // An admin may touch another user's document only in the fields the admin screens write (KYC approve/reject,
+      // role toggle, visibility via ban/suspend/hide); never trustScore or profile data, and never their own document
+      // through this branch (self updates go through the first branch, which blocks role changes).
+      allow update: if (isUser(uid)
+          && !changedKeys().hasAny(['role', 'verificationStatus', 'badges', 'trustScore']))
+        || (isAdmin() && request.auth.uid != uid
+          && changedKeys().hasOnly(['role', 'verificationStatus', 'badges', 'isProfileVisible', 'updatedAt']));
       allow delete: if isUser(uid);
     }
 

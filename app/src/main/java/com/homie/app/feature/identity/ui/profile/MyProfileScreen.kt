@@ -446,8 +446,8 @@ private fun ProfileMenuCard(
             ProfileMenuItem(
                 icon = Icons.Default.AutoAwesome,
                 title = "Phân tích độ tương thích",
-                subtitle = "So sánh trực tiếp với Ngọc Linh",
-                onClick = { onNavigate(HomieRoutes.userCompatibility("demo_linh")) }
+                subtitle = "Điểm tương thích theo bộ câu hỏi lối sống",
+                onClick = { onNavigate(HomieRoutes.userCompatibility()) }
             )
             HorizontalDivider()
             ProfileMenuItem(

@@ -107,9 +107,16 @@ class FirestoreListingRepository(
     override suspend fun uploadListingImages(listingId: String, imageUris: List<String>): AppResult<List<String>> =
         firestoreCall {
             val resolved = mutableListOf<String>()
-            val storageRef = storage?.reference
+            // Storage is touched only when a local file must be uploaded, so posting without images never needs a bucket.
+            val storageRef by lazy {
+                try {
+                    checkNotNull(storage) { "storage unavailable" }.reference
+                } catch (e: IllegalStateException) {
+                    throw IllegalStateException("Chưa thể tải ảnh lên: dịch vụ lưu trữ ảnh chưa sẵn sàng", e)
+                }
+            }
             imageUris.take(10).forEachIndexed { index, rawUri ->
-                if (rawUri.startsWith("http://") || rawUri.startsWith("https://") || storageRef == null) {
+                if (rawUri.startsWith("http://") || rawUri.startsWith("https://")) {
                     resolved += rawUri
                 } else {
                     val fileRef = storageRef.child("listings/$listingId/${index}_${UUID.randomUUID()}.jpg")
