@@ -309,5 +309,43 @@ service cloud.firestore {
     match /ai_chats/{uid}/{document=**} {
       allow read, write: if isUser(uid);
     }
+
+    // ---- Identity & Trust: verifications, blocks, notifications ----
+
+    function isAdmin() {
+      return isSignedIn()
+        && get(docPath('users', request.auth.uid)).data.role == 'admin';
+    }
+
+    match /verifications/{verificationId} {
+      allow read: if isSignedIn()
+        && (isAdmin() || (resource != null && resource.data.userId == request.auth.uid));
+      allow create: if isUser(request.resource.data.userId)
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /blocks/{blockId} {
+      allow read: if isSignedIn()
+        && (resource == null
+          ? idNamesCaller(blockId, '')
+          : resource.data.blockerId == request.auth.uid);
+      allow create: if isUser(request.resource.data.blockerId)
+        && request.resource.data.blockedUserId is string
+        && request.resource.data.blockedUserId != request.resource.data.blockerId
+        && blockId == request.resource.data.blockerId + '_' + request.resource.data.blockedUserId;
+      allow update: if false;
+      allow delete: if resource != null && isUser(resource.data.blockerId);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if resource != null && isUser(resource.data.userId);
+      allow create: if isSignedIn();
+      allow update: if resource != null
+        && isUser(resource.data.userId)
+        && changedKeys().hasOnly(['isRead']);
+      allow delete: if resource != null && isUser(resource.data.userId);
+    }
   }
 }
