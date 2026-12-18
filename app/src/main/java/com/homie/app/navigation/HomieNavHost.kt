@@ -72,7 +72,8 @@ private val bottomTabs = listOf(
 @Composable
 fun HomieApp(
     isDarkMode: Boolean,
-    onToggleDarkMode: (Boolean) -> Unit
+    onToggleDarkMode: (Boolean) -> Unit,
+    onSignOut: (() -> Unit)? = null
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -132,7 +133,7 @@ fun HomieApp(
                 LifestyleQuizScreen(onBack = navigateBack, onNavigate = navigateTo)
             }
             composable(HomieRoutes.MY_PROFILE) {
-                MyProfileScreen(onNavigate = navigateTo)
+                MyProfileScreen(onNavigate = navigateTo, onSignOut = onSignOut)
             }
             composable(HomieRoutes.KYC_VERIFICATION) {
                 KycVerificationScreen(onBack = navigateBack)
@@ -149,13 +150,14 @@ fun HomieApp(
                 )
             }
             composable(HomieRoutes.NOTIFICATIONS) {
-                NotificationsScreen(onBack = navigateBack)
+                NotificationsScreen(onBack = navigateBack, onNavigate = navigateTo)
             }
             composable(HomieRoutes.SETTINGS_PRIVACY) {
                 SettingsPrivacyScreen(
                     isDarkMode = isDarkMode,
                     onToggleDarkMode = onToggleDarkMode,
-                    onBack = navigateBack
+                    onBack = navigateBack,
+                    onNavigate = navigateTo
                 )
             }
 
@@ -204,6 +206,16 @@ fun HomieApp(
                 val conversationId = entry.arguments?.getString("conversationId").orEmpty()
                 ChatScreen(
                     conversationId = conversationId,
+                    onBack = navigateBack,
+                    onNavigate = navigateTo
+                )
+            }
+            composable(
+                route = HomieRoutes.CHAT_WITH,
+                arguments = listOf(navArgument("userId") { type = NavType.StringType })
+            ) {
+                ChatScreen(
+                    conversationId = "",
                     onBack = navigateBack,
                     onNavigate = navigateTo
                 )

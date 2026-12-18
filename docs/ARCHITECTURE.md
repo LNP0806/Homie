@@ -31,7 +31,7 @@ UI (Compose)  ->  ViewModel  ->  Repository (interface)  ->  Fake / Firestore im
 Inject `SessionRepository` (`core/data/session/`):
 
 - `state: StateFlow<SessionState>` (`SignedOut` hoặc `SignedIn(uid)`), `currentUserIdOrNull()`, `signOut()`.
-- Có `google-services.json`: `FirebaseSessionRepository` theo dõi Firebase Auth. Không có: `DemoSessionRepository` luôn đăng nhập với `demo_me`.
+- Có `google-services.json`: `FirebaseSessionRepository` theo dõi Firebase Auth. Không có: `DemoSessionRepository` luôn đăng nhập với `demo_me`; riêng bản debug dùng `DemoSessionRepository(mockLogin = true)`: mở app ở màn "Đăng nhập (Demo)", có `signInAsDemo()` và đăng xuất ở tab Hồ sơ (tạm thời, đến khi Identity có đăng nhập thật).
 - `SessionModule` chọn implementation dựa trên `FirebaseAuth?` có null hay không.
 
 ## 4. Nguồn dữ liệu fake / Firestore

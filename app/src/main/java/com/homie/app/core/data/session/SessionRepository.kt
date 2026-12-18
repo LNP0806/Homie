@@ -15,4 +15,10 @@ interface SessionRepository {
     fun currentUserIdOrNull(): String? = (state.value as? SessionState.SignedIn)?.uid
 
     fun signOut()
+
+    /** True only for the debug-only mock login session (see DemoSessionRepository). */
+    val isMockLogin: Boolean get() = false
+
+    /** Mock login only: signs in as the demo user. No-op elsewhere. */
+    fun signInAsDemo() {}
 }
