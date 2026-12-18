@@ -36,7 +36,7 @@ fun LifestyleQuizScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
 }
 
 @Composable
-fun MyProfileScreen(onNavigate: (String) -> Unit) {
+fun MyProfileScreen(onNavigate: (String) -> Unit, onSignOut: (() -> Unit)? = null) {
     FeaturePlaceholderScreen(
         title = "Hồ sơ cá nhân",
         moduleOwner = OWNER,
@@ -50,7 +50,7 @@ fun MyProfileScreen(onNavigate: (String) -> Unit) {
             ScreenQuickAction("Thông báo") { onNavigate(HomieRoutes.NOTIFICATIONS) },
             ScreenQuickAction("Cài đặt & Riêng tư") { onNavigate(HomieRoutes.SETTINGS_PRIVACY) },
             ScreenQuickAction("Admin Dashboard") { onNavigate(HomieRoutes.ADMIN_DASHBOARD) }
-        )
+        ) + listOfNotNull(onSignOut?.let { ScreenQuickAction("Đăng xuất", it) })
     )
 }
 

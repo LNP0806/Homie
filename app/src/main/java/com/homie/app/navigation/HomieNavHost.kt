@@ -71,7 +71,8 @@ private val bottomTabs = listOf(
 @Composable
 fun HomieApp(
     isDarkMode: Boolean,
-    onToggleDarkMode: (Boolean) -> Unit
+    onToggleDarkMode: (Boolean) -> Unit,
+    onSignOut: (() -> Unit)? = null
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -130,7 +131,7 @@ fun HomieApp(
                 LifestyleQuizScreen(onBack = navigateBack, onNavigate = navigateTo)
             }
             composable(HomieRoutes.MY_PROFILE) {
-                MyProfileScreen(onNavigate = navigateTo)
+                MyProfileScreen(onNavigate = navigateTo, onSignOut = onSignOut)
             }
             composable(HomieRoutes.KYC_VERIFICATION) {
                 KycVerificationScreen(onBack = navigateBack)
