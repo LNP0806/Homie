@@ -123,6 +123,29 @@ class MatchingViewModelTest {
     }
 
     @Test
+    fun chatWith_repositoryThrows_showsErrorAndSendDoesNotCrash() = runTest {
+        val failing = object : com.homie.app.feature.matching.data.ChatRepository by FakeChatRepository() {
+            override suspend fun getOrCreateConversation(userA: String, userB: String): String =
+                throw IllegalStateException("transaction failed")
+        }
+        val vm = ChatViewModel(SavedStateHandle(mapOf("userId" to "demo_linh")), session, failing)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertEquals("transaction failed", vm.uiState.value.errorMessage)
+        vm.onInputChange("Chào")
+        vm.send()
+        vm.recall("m1")
+    }
+
+    @Test
+    fun chatWith_ownUserId_isRefused() = runTest {
+        val vm = ChatViewModel(SavedStateHandle(mapOf("userId" to DEMO_USER_ID)), session, FakeChatRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertEquals("Không thể nhắn tin cho chính mình", vm.uiState.value.errorMessage)
+    }
+
+    @Test
     fun ai_sendAddsQuestionAndDemoReply_thenClear() = runTest {
         val vm = AiAssistantViewModel(session, FakeAiAssistantRepository(null, AiMockEngine({ FakeListingRepository().observeActiveListings().first() }), { 0L }) { 1L }, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }

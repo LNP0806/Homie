@@ -7,13 +7,16 @@ import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.domain.AppResult
 import com.homie.app.feature.matching.data.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -34,8 +37,17 @@ class ChatViewModel @Inject constructor(
     /** Route argument `userId` of `HomieRoutes.CHAT_WITH`; the conversation is then resolved from it. */
     private val otherUserId: String? = savedStateHandle.get<String>("userId")
 
-    private suspend fun resolveConversationId(uid: String): String =
-        otherUserId?.let { repository.getOrCreateConversation(uid, it) } ?: conversationId
+    /** Conversation id resolved for one signed-in uid; a failed resolution is not cached, so retry() tries again. */
+    private var resolved: Pair<String, String>? = null
+
+    /** Resolves the id once per uid (the repository call may be a transaction); throws on failure or self-chat. */
+    private suspend fun resolveConversationId(uid: String): String {
+        resolved?.takeIf { it.first == uid }?.let { return it.second }
+        check(otherUserId != uid) { SELF_CHAT_MESSAGE }
+        val id = otherUserId?.let { repository.getOrCreateConversation(uid, it) } ?: conversationId
+        resolved = uid to id
+        return id
+    }
 
     private data class Local(val input: String = "", val userMessage: String? = null)
 
@@ -48,12 +60,13 @@ class ChatViewModel @Inject constructor(
                 if (uid == null) {
                     flowOf(ChatUiState(isLoading = false, errorMessage = NOT_SIGNED_IN_MESSAGE))
                 } else {
-                    val id = resolveConversationId(uid)
-                    combine(
-                        repository.conversation(id, uid),
-                        repository.messages(id),
-                        local
-                    ) { info, messages, l ->
+                    flow {
+                        val id = resolveConversationId(uid)
+                        emitAll(combine(
+                            repository.conversation(id, uid),
+                            repository.messages(id),
+                            local
+                        ) { info, messages, l ->
                         if (info == null) {
                             ChatUiState(isLoading = false, errorMessage = "Không tìm thấy cuộc trò chuyện")
                         } else {
@@ -66,6 +79,7 @@ class ChatViewModel @Inject constructor(
                                 userMessage = l.userMessage
                             )
                         }
+                        })
                     }.catch { emit(ChatUiState(isLoading = false, errorMessage = it.message ?: "Không tải được dữ liệu")) }
                 }
             }
@@ -78,7 +92,14 @@ class ChatViewModel @Inject constructor(
         val text = local.value.input
         if (text.isBlank()) return
         viewModelScope.launch {
-            when (val result = repository.send(resolveConversationId(uid), uid, text)) {
+            val result = try {
+                repository.send(resolveConversationId(uid), uid, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.Error(e.message ?: "Không gửi được tin nhắn")
+            }
+            when (result) {
                 is AppResult.Success -> local.update { it.copy(input = "") }
                 is AppResult.Error -> local.update { it.copy(userMessage = result.message) }
                 AppResult.Loading -> Unit
@@ -89,7 +110,13 @@ class ChatViewModel @Inject constructor(
     fun recall(messageId: String) {
         val uid = session.currentUserIdOrNull() ?: return
         viewModelScope.launch {
-            val result = repository.recall(resolveConversationId(uid), messageId, uid)
+            val result = try {
+                repository.recall(resolveConversationId(uid), messageId, uid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.Error(e.message ?: "Không thu hồi được tin nhắn")
+            }
             if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
         }
     }
@@ -98,3 +125,5 @@ class ChatViewModel @Inject constructor(
 
     fun retry() = reload.update { it + 1 }
 }
+
+private const val SELF_CHAT_MESSAGE = "Không thể nhắn tin cho chính mình"

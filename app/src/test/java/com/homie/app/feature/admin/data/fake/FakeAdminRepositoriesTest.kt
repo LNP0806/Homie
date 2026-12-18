@@ -22,8 +22,8 @@ class FakeAdminRepositoriesTest {
     @Test
     fun approveKyc_updatesVerificationUserAndDashboardMetrics() = runBlocking {
         val store = FakeAdminStore()
-        val analytics = FakeAdminAnalyticsRepository(store)
-        val moderation = FakeAdminModerationRepository(store)
+        val analytics = FakeAdminAnalyticsRepository(store, FakeIdentityStore())
+        val moderation = FakeAdminModerationRepository(store, FakeIdentityStore())
         val management = FakeAdminManagementRepository(store)
 
         val beforeMetrics = analytics.observeMetrics(TimeRangeFilter.MONTH).first()
@@ -67,7 +67,7 @@ class FakeAdminRepositoriesTest {
     @Test
     fun rejectKyc_requiresReason() = runBlocking {
         val store = FakeAdminStore()
-        val moderation = FakeAdminModerationRepository(store)
+        val moderation = FakeAdminModerationRepository(store, FakeIdentityStore())
         val pending = moderation.observeVerifications().first().first { it.status == VerificationStatus.PENDING }
 
         assertTrue(moderation.rejectVerification(pending.id, "demo_me", "   ") is AppResult.Error)
@@ -81,7 +81,7 @@ class FakeAdminRepositoriesTest {
     @Test
     fun resolveReport_hideListingUpdatesListingAndLogsAction() = runBlocking {
         val store = FakeAdminStore()
-        val moderation = FakeAdminModerationRepository(store)
+        val moderation = FakeAdminModerationRepository(store, FakeIdentityStore())
         val management = FakeAdminManagementRepository(store)
 
         val listingReport = moderation.observeReports().first().first { it.targetType == "listing" }

@@ -68,7 +68,8 @@ class UserProfileCompatibilityViewModel @Inject constructor(
                         targetProfile = profB,
                         breakdown = breakdown,
                         explanationText = buildExplanation(target.displayName, breakdown),
-                        errorMessage = null
+                        errorMessage = null,
+                        isOwnProfile = target.uid == myUid
                     )
                 }
             }

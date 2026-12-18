@@ -30,7 +30,7 @@ import javax.inject.Singleton
 @Singleton
 class FakeAdminAnalyticsRepository @Inject constructor(
     private val store: FakeAdminStore,
-    private val identityStore: FakeIdentityStore = FakeIdentityStore()
+    private val identityStore: FakeIdentityStore
 ) : AdminAnalyticsRepository {
 
     override fun observeMetrics(range: TimeRangeFilter): Flow<DashboardMetrics> =
@@ -104,7 +104,7 @@ private fun mergeVerifications(
 @Singleton
 class FakeAdminModerationRepository @Inject constructor(
     private val store: FakeAdminStore,
-    private val identityStore: FakeIdentityStore = FakeIdentityStore()
+    private val identityStore: FakeIdentityStore
 ) : AdminModerationRepository {
 
     override fun observeVerifications(): Flow<List<VerificationRequest>> =

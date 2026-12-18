@@ -1,5 +1,6 @@
 package com.homie.app.feature.admin.ui
 
+import com.homie.app.feature.identity.data.fake.FakeIdentityStore
 import com.homie.app.core.data.session.DemoSessionRepository
 import com.homie.app.feature.admin.data.CategoryType
 import com.homie.app.feature.admin.data.TimeRangeFilter
@@ -35,7 +36,7 @@ class AdminViewModelTest {
     @Test
     fun dashboard_switchesTimeRangeAndLoadsMetrics() = runTest {
         val store = FakeAdminStore()
-        val vm = AdminDashboardViewModel(FakeAdminAnalyticsRepository(store))
+        val vm = AdminDashboardViewModel(FakeAdminAnalyticsRepository(store, FakeIdentityStore()))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         assertFalse(vm.uiState.value.isLoading)
@@ -49,7 +50,7 @@ class AdminViewModelTest {
     @Test
     fun moderation_approvesPendingKycAndDecrementsQueueCount() = runTest {
         val store = FakeAdminStore()
-        val vm = AdminModerationViewModel(session, FakeAdminModerationRepository(store))
+        val vm = AdminModerationViewModel(session, FakeAdminModerationRepository(store, FakeIdentityStore()))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         val pendingBefore = vm.uiState.value.pendingKycCount

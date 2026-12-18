@@ -11,5 +11,7 @@ data class UserProfileCompatibilityUiState(
     val targetProfile: LifestyleProfile? = null,
     val breakdown: CompatibilityBreakdown? = null,
     val explanationText: String = "",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** True when [targetUser] is the signed-in user (no messaging yourself). */
+    val isOwnProfile: Boolean = false
 )

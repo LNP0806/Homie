@@ -61,8 +61,8 @@ class FakeIdentityStore @Inject constructor() {
                 id = "notif_2",
                 userId = DEMO_USER_ID,
                 category = "chat",
-                title = "Tin nhắn mới từ Ngọc Linh",
-                body = "Chào bạn, cuối tuần này bạn rảnh qua xem phòng không?",
+                title = "Tin nhắn mới từ Gia Huy",
+                body = "Cuối tuần này bạn rảnh qua xem phòng không?",
                 deepLinkRoute = HomieRoutes.chatWith("demo_huy"),
                 isRead = false,
                 createdAt = System.currentTimeMillis() - 45 * 60_000L
