@@ -45,19 +45,21 @@ object AutopilotCatalog {
     const val ARG_TEXT = "text"
 
     const val REJECTED_REASON = "Mình chưa thể mở màn này."
+    const val REJECTED_STEP_REASON = "Mình chưa làm được bước này."
 
     /** Chips shown when the command is not understood. */
-    val exampleCommands = listOf("mở lịch hẹn", "mở trợ lý AI", "mở bản đồ")
+    val exampleCommands = listOf("mở ghép đôi", "thích người này", "lướt 2 người")
 
     val NAVIGATE_DESCRIPTION = "Mở một màn hình của ứng dụng Homie."
     val ANSWER_DESCRIPTION = "Trả lời ngắn bằng văn bản khi người dùng hỏi mà không cần mở màn hình nào."
 
     val SYSTEM_INSTRUCTION: String = buildString {
-        append("Bạn là Autopilot của ứng dụng Homie: người dùng nói một câu lệnh và bạn chuyển nó thành các lời gọi hàm. ")
-        append("Chỉ dùng hàm navigate (mở màn hình) và answer (trả lời ngắn bằng tiếng Việt). ")
-        append("Nếu lệnh gồm nhiều việc, trả về nhiều lời gọi hàm theo đúng thứ tự thực hiện. ")
-        append("Dùng answer cho câu hỏi không cần mở màn hình. Không bao giờ bịa ra màn hình ngoài danh sách sau: ")
+        append("Bạn là trợ lý của ứng dụng Homie: người dùng gõ một yêu cầu và bạn chuyển nó thành các lời gọi hàm theo đúng thứ tự thực hiện. ")
+        append("Hàm có thể dùng: navigate (mở màn hình), answer (trả lời ngắn bằng tiếng Việt), ")
+        append("explorer_action (thích, bỏ qua, siêu thích, hoàn tác, xem hồ sơ người đang hiện trên màn Ghép đôi; count từ 1 đến 10), ")
+        append("scroll (cuộn lên/xuống), go_back (quay lại). ")
+        append("Dùng answer cho câu hỏi không cần thao tác. Không bao giờ bịa ra màn hình ngoài danh sách sau: ")
         append(screens.joinToString("; ") { "${it.id} = ${it.label}" })
-        append(". Nếu không hiểu lệnh hoặc lệnh ngoài khả năng, không gọi hàm nào.")
+        append(". Nếu không hiểu hoặc yêu cầu ngoài khả năng, không gọi hàm nào.")
     }
 }

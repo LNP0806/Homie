@@ -52,6 +52,54 @@ class AutopilotCallMapperTest {
     @Test
     fun unknownFunctionIsRejected() {
         val result = AutopilotCallMapper.map(listOf(AutopilotCall("delete_account", emptyMap()))) as PlanResult.Planned
-        assertTrue(result.steps.single() is AutopilotAction.Rejected)
+        assertEquals(AutopilotAction.Rejected("delete_account", AutopilotCatalog.REJECTED_STEP_REASON), result.steps.single())
+    }
+
+    private fun explorer(action: String?, count: String? = null) =
+        AutopilotCall("explorer_action", mapOf("action" to action, "count" to count))
+
+    @Test
+    fun explorerActionCountExpandsIntoSteps() {
+        val result = AutopilotCallMapper.map(listOf(explorer("pass", "3"))) as PlanResult.Planned
+        assertEquals(List(3) { AutopilotAction.ExplorerAct(ExplorerKind.PASS) }, result.steps)
+    }
+
+    @Test
+    fun explorerActionCountDefaultsToOneAndAcceptsEveryAction() {
+        AutopilotTools.actionNames.forEach { (name, kind) ->
+            assertEquals(
+                PlanResult.Planned(listOf(AutopilotAction.ExplorerAct(kind))),
+                AutopilotCallMapper.map(listOf(explorer(name)))
+            )
+        }
+        assertEquals(
+            PlanResult.Planned(List(10) { AutopilotAction.ExplorerAct(ExplorerKind.LIKE) }),
+            AutopilotCallMapper.map(listOf(explorer("like", "10.0")))
+        )
+    }
+
+    @Test
+    fun explorerActionInvalidArgumentsAreOneRejectedStep() {
+        listOf(explorer("like", "50"), explorer("like", "0"), explorer("like", "-1"), explorer("like", "2.5"),
+            explorer("like", "abc"), explorer("delete_account"), explorer(null)).forEach { call ->
+            val result = AutopilotCallMapper.map(listOf(call)) as PlanResult.Planned
+            assertTrue("$call", result.steps.single() is AutopilotAction.Rejected)
+        }
+    }
+
+    @Test
+    fun scrollAndBack() {
+        assertEquals(
+            PlanResult.Planned(listOf(AutopilotAction.Scroll(ScrollDirection.DOWN), AutopilotAction.Scroll(ScrollDirection.UP), AutopilotAction.Back)),
+            AutopilotCallMapper.map(
+                listOf(
+                    AutopilotCall("scroll", mapOf("direction" to "down")),
+                    AutopilotCall("scroll", mapOf("direction" to "up")),
+                    AutopilotCall("go_back", emptyMap())
+                )
+            )
+        )
+        val bad = AutopilotCallMapper.map(listOf(AutopilotCall("scroll", mapOf("direction" to "left")))) as PlanResult.Planned
+        assertTrue(bad.steps.single() is AutopilotAction.Rejected)
     }
 }

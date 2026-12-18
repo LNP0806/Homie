@@ -1,5 +1,9 @@
 package com.homie.app.feature.matching.autopilot
 
+enum class ExplorerKind { LIKE, PASS, SUPER_LIKE, UNDO, OPEN_PROFILE }
+
+enum class ScrollDirection { UP, DOWN }
+
 /** One step of an autopilot plan, already checked against the catalog. */
 sealed interface AutopilotAction {
     /** Opens the screen [screenId] (a catalog id) at [route]; [label] is its Vietnamese name. */
@@ -7,6 +11,15 @@ sealed interface AutopilotAction {
 
     /** A short text answer; changes no screen. */
     data class Answer(val text: String) : AutopilotAction
+
+    /** Acts on the card shown on the Ghép đôi screen, through that screen's own view model. */
+    data class ExplorerAct(val kind: ExplorerKind) : AutopilotAction
+
+    /** Scrolls the current screen by about one screen height. */
+    data class Scroll(val direction: ScrollDirection) : AutopilotAction
+
+    /** Same as the system Back on the current screen. */
+    data object Back : AutopilotAction
 
     /** A call the app refuses to run (unknown function or screen); it fails at its own index when reached. */
     data class Rejected(val name: String, val reason: String) : AutopilotAction
@@ -17,6 +30,15 @@ fun AutopilotAction.title(): String = when (this) {
     is AutopilotAction.Navigate -> "Mở $label"
     is AutopilotAction.Answer -> text
     is AutopilotAction.Rejected -> "Bước không hợp lệ"
+    is AutopilotAction.ExplorerAct -> when (kind) {
+        ExplorerKind.LIKE -> "Thích người này"
+        ExplorerKind.PASS -> "Bỏ qua người này"
+        ExplorerKind.SUPER_LIKE -> "Siêu thích người này"
+        ExplorerKind.UNDO -> "Hoàn tác"
+        ExplorerKind.OPEN_PROFILE -> "Xem hồ sơ"
+    }
+    is AutopilotAction.Scroll -> if (direction == ScrollDirection.DOWN) "Cuộn xuống" else "Cuộn lên"
+    AutopilotAction.Back -> "Quay lại"
 }
 
 /** Outcome of asking the planner to turn a command into steps. */
@@ -26,6 +48,9 @@ sealed interface PlanResult {
 
     /** No AI backend is available (FAKE mode without an API key). */
     data object NoAi : PlanResult
+
+    /** The daily AI quota is used up (HTTP 429 / RESOURCE_EXHAUSTED); never retried. */
+    data object Quota : PlanResult
 
     /** The request failed, timed out or the response could not be read. */
     data object Failed : PlanResult

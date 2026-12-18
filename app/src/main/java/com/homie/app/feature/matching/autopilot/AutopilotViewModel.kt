@@ -3,46 +3,67 @@ package com.homie.app.feature.matching.autopilot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 
-/** Owns the [AutopilotController]; the host binds its `navigateTo` through [bindNavigator]. */
+/** Owns the [AutopilotController] and the chat panel's open/collapsed state; the host binds itself through [bindHost]. */
 @HiltViewModel
 class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewModel() {
 
-    private var navigator: (String) -> Unit = {}
+    private var host: AutopilotHost? = null
 
-    private val controller = AutopilotController(planner, viewModelScope, navigate = { navigator(it) })
-
-    val state: StateFlow<AutopilotState> = controller.state
-
-    private val _micRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
-    /** Emits when a screen's own mic button (AI assistant top bar) asks the overlay to start listening. */
-    val micRequests: SharedFlow<Unit> = _micRequests
-
-    fun requestMic() {
-        _micRequests.tryEmit(Unit)
+    /** Delegates to the latest bound host, so the controller never holds a stale navigation controller. */
+    private val hostProxy = object : AutopilotHost {
+        override fun navigate(route: String) { host?.navigate(route) }
+        override fun currentRoute(): String? = host?.currentRoute()
+        override fun back(): Boolean = host?.back() ?: false
+        override fun popTo(route: String): Boolean = host?.popTo(route) ?: false
+        override suspend fun scroll(direction: ScrollDirection, onGesture: (Long) -> Unit): Boolean =
+            host?.scroll(direction, onGesture) ?: false
     }
 
-    fun bindNavigator(navigate: (String) -> Unit) {
-        navigator = navigate
+    val bus = AutopilotCommandBus()
+
+    private val controller = AutopilotController(planner, viewModelScope, hostProxy, bus)
+
+    val entries: StateFlow<List<ChatEntry>> = controller.entries
+    val run: StateFlow<AutopilotRun> = controller.run
+    val mood: StateFlow<RobotMood> = controller.mood
+
+    private val _panelOpen = MutableStateFlow(false)
+    val panelOpen: StateFlow<Boolean> = _panelOpen.asStateFlow()
+
+    private val _collapsed = MutableStateFlow(false)
+    val collapsed: StateFlow<Boolean> = _collapsed.asStateFlow()
+
+    fun bindHost(host: AutopilotHost) {
+        this.host = host
     }
 
-    fun onListening() = controller.show(AutopilotState.Listening)
-    fun onPermissionDenied() = controller.show(AutopilotState.NeedsPermission)
-    fun onNothingHeard() = controller.show(AutopilotState.NotHeard)
-    fun openTyping(notice: String? = null) = controller.show(AutopilotState.Typing(notice))
-    fun runNow() = controller.runNow()
-    fun edit() = controller.edit()
+    fun openPanel() {
+        _panelOpen.value = true
+        _collapsed.value = false
+    }
+
+    /** Closes the panel; while steps run it collapses to the pill instead so "Dừng" stays reachable. */
+    fun closePanel() {
+        if (run.value.isBusy) _collapsed.value = true else _panelOpen.value = false
+    }
+
+    fun collapse() {
+        _collapsed.value = true
+    }
+
+    fun expand() {
+        _collapsed.value = false
+    }
+
+    fun send(text: String) = controller.send(text)
     fun cancel() = controller.cancel()
-    fun abortListening() = controller.abortListening()
-    fun submit(command: String) = controller.submit(command)
-    fun retry() = controller.retry()
     fun stop() = controller.stop()
     fun resume() = controller.resume()
-    fun dismiss() = controller.dismiss()
-    fun onUserTouch() = controller.onUserTouch()
+    fun undo(entryId: Long) = controller.undo(entryId)
+    fun onUserTouch(uptimeMillis: Long) = controller.onUserTouch(uptimeMillis)
 }

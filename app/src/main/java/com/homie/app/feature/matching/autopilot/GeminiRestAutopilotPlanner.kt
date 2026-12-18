@@ -1,7 +1,5 @@
 package com.homie.app.feature.matching.autopilot
 
-import com.homie.app.feature.matching.data.firestore.GeminiTextGenerator
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,14 +19,15 @@ import java.net.URL
  */
 class GeminiRestAutopilotPlanner internal constructor(
     private val timeoutMs: Int,
+    private val retryDelayMs: Long = AUTOPILOT_RETRY_DELAY_MS,
     private val newCall: () -> BlockingCall
 ) : AutopilotPlanner {
 
     constructor(
         apiKey: String,
-        model: String = GeminiTextGenerator.GEMINI_MODEL,
+        model: String = AUTOPILOT_MODEL,
         timeoutMs: Int = TIMEOUT_MS
-    ) : this(timeoutMs, { HttpCall(apiKey, model, timeoutMs) })
+    ) : this(timeoutMs, AUTOPILOT_RETRY_DELAY_MS, { HttpCall(apiKey, model, timeoutMs) })
 
     /** One blocking HTTP exchange that another thread can abort. */
     internal interface BlockingCall {
@@ -43,15 +42,14 @@ class GeminiRestAutopilotPlanner internal constructor(
      * On timeout or cancellation [BlockingCall.abort] (HttpURLConnection.disconnect) is called from this side,
      * which makes the blocked read throw and frees the thread; `plan` itself returns [PlanResult.Failed] at the bound.
      */
-    override suspend fun plan(command: String): PlanResult {
+    override suspend fun plan(command: String): PlanResult = planWithRetry(retryDelayMs) { attempt(command) }
+
+    /** One request; throws on an HTTP or I/O failure so [planWithRetry] can classify it. */
+    private suspend fun attempt(command: String): PlanResult {
         val call = newCall()
         val work = CoroutineScope(Dispatchers.IO).async { parse(call.execute(requestBody(command))) }
         return try {
             withTimeoutOrNull(timeoutMs.toLong()) { work.await() } ?: PlanResult.Failed
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            PlanResult.Failed
         } finally {
             call.abort()
             work.cancel()
@@ -72,7 +70,7 @@ class GeminiRestAutopilotPlanner internal constructor(
             opened.setRequestProperty("x-goog-api-key", apiKey)
             opened.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = opened.responseCode
-            if (code !in 200..299) throw IOException("Gemini HTTP $code")
+            if (code !in 200..299) throw IOException("Gemini HTTP $code")  // classified by planWithRetry from the code in the message
             return opened.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
 
@@ -86,34 +84,8 @@ class GeminiRestAutopilotPlanner internal constructor(
         const val TIMEOUT_MS = 15_000
 
         internal fun requestBody(command: String): String {
-            val screenSchema = JSONObject()
-                .put("type", "STRING")
-                .put("description", "Mã màn hình cần mở.")
-                .put("enum", JSONArray(AutopilotCatalog.screens.map { it.id }))
-            val navigate = JSONObject()
-                .put("name", AutopilotCatalog.FUNCTION_NAVIGATE)
-                .put("description", AutopilotCatalog.NAVIGATE_DESCRIPTION)
-                .put(
-                    "parameters",
-                    JSONObject().put("type", "OBJECT")
-                        .put("properties", JSONObject().put(AutopilotCatalog.ARG_SCREEN, screenSchema))
-                        .put("required", JSONArray().put(AutopilotCatalog.ARG_SCREEN))
-                )
-            val answer = JSONObject()
-                .put("name", AutopilotCatalog.FUNCTION_ANSWER)
-                .put("description", AutopilotCatalog.ANSWER_DESCRIPTION)
-                .put(
-                    "parameters",
-                    JSONObject().put("type", "OBJECT")
-                        .put(
-                            "properties",
-                            JSONObject().put(
-                                AutopilotCatalog.ARG_TEXT,
-                                JSONObject().put("type", "STRING").put("description", "Câu trả lời ngắn bằng tiếng Việt.")
-                            )
-                        )
-                        .put("required", JSONArray().put(AutopilotCatalog.ARG_TEXT))
-                )
+            val declarations = JSONArray()
+            AutopilotTools.all.forEach { declarations.put(declaration(it)) }
             return JSONObject()
                 .put(
                     "systemInstruction",
@@ -125,11 +97,28 @@ class GeminiRestAutopilotPlanner internal constructor(
                         JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", command)))
                     )
                 )
-                .put(
-                    "tools",
-                    JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(navigate).put(answer)))
-                )
+                .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
                 .toString()
+        }
+
+        private fun declaration(tool: ToolSpec): JSONObject {
+            val json = JSONObject().put("name", tool.name).put("description", tool.description)
+            if (tool.params.isNotEmpty()) {
+                val properties = JSONObject()
+                tool.params.forEach { param ->
+                    val schema = JSONObject()
+                        .put("type", if (param.integer) "INTEGER" else "STRING")
+                        .put("description", param.description)
+                    param.enumValues?.let { schema.put("enum", JSONArray(it)) }
+                    properties.put(param.name, schema)
+                }
+                json.put(
+                    "parameters",
+                    JSONObject().put("type", "OBJECT").put("properties", properties)
+                        .put("required", JSONArray(tool.params.filter { it.required }.map { it.name }))
+                )
+            }
+            return json
         }
 
         /** Never throws: malformed JSON is [PlanResult.Failed]; no candidates or parts is [PlanResult.NotUnderstood]. */

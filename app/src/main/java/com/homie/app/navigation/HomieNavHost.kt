@@ -1,6 +1,8 @@
 package com.homie.app.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -8,7 +10,6 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonOutline
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -16,9 +17,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -49,8 +53,12 @@ import com.homie.app.feature.listings.ui.MapViewScreen
 import com.homie.app.feature.listings.ui.MyAndSavedListingsScreen
 import com.homie.app.feature.listings.ui.ReportAndHistoryScreen
 import com.homie.app.feature.listings.ui.SearchFilterScreen
+import com.homie.app.feature.matching.autopilot.AutopilotHost
 import com.homie.app.feature.matching.autopilot.AutopilotViewModel
-import com.homie.app.feature.matching.autopilot.ui.AutopilotOverlay
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.ScrollDirection
+import com.homie.app.feature.matching.autopilot.ui.AutopilotLayer
+import com.homie.app.feature.matching.autopilot.ui.injectScroll
 import com.homie.app.feature.matching.autopilot.ui.autopilotTouchObserver
 import com.homie.app.feature.matching.ui.AiAssistantScreen
 import com.homie.app.feature.matching.ui.AppointmentsScreen
@@ -85,9 +93,15 @@ fun HomieApp(
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in HomieRoutes.topLevelTabs
 
+    val autopilot = hiltViewModel<AutopilotViewModel>()
     val navigateTo: (String) -> Unit = { route ->
-        navController.navigate(route) {
-            launchSingleTop = true
+        // The AI assistant is the floating chat now: every entry that used to push its screen opens the panel instead.
+        if (route == HomieRoutes.AI_ASSISTANT) {
+            autopilot.openPanel()
+        } else {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
         }
     }
     val navigateTab: (String) -> Unit = { route ->
@@ -100,20 +114,32 @@ fun HomieApp(
         }
     }
     val navigateBack: () -> Unit = { navController.popBackStack() }
-    val autopilot = hiltViewModel<AutopilotViewModel>()
+    // previousBackStackEntry is null at the root: popping it would leave a blank screen, so report "nothing to go back to".
+    val goBack: () -> Boolean = { navController.previousBackStackEntry != null && navController.popBackStack() }
+    val contentView = LocalView.current
+    SideEffect {
+        autopilot.bindHost(object : AutopilotHost {
+            override fun navigate(route: String) {
+                if (route in HomieRoutes.topLevelTabs) navigateTab(route) else navigateTo(route)
+            }
 
-    Scaffold(
-        floatingActionButton = {
-            AutopilotOverlay(
-                viewModel = autopilot,
-                showMic = currentRoute in HomieRoutes.topLevelTabs,
-                navigateTo = { route -> if (route in HomieRoutes.topLevelTabs) navigateTab(route) else navigateTo(route) }
+            override fun currentRoute(): String? = navController.currentDestination?.route
+            override fun back(): Boolean = goBack()
+            override fun popTo(route: String): Boolean = navController.popBackStack(route, inclusive = false)
+            override suspend fun scroll(direction: ScrollDirection, onGesture: (Long) -> Unit): Boolean = injectScroll(
+                contentView.rootView.findViewById(android.R.id.content) ?: contentView,
+                direction,
+                topAreaOnly = autopilot.panelOpen.value && !autopilot.collapsed.value,
+                onGesture = onGesture
             )
-        },
-        floatingActionButtonPosition = FabPosition.Center,
+        })
+    }
+
+    CompositionLocalProvider(LocalAutopilotCommandBus provides autopilot.bus) {
+    Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(modifier = Modifier.autopilotTouchObserver(autopilot::onUserTouch)) {
+                NavigationBar(modifier = Modifier.autopilotTouchObserver { autopilot.onUserTouch(it) }) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
@@ -134,11 +160,12 @@ fun HomieApp(
             }
         }
     ) { innerPadding ->
+        // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
         NavHost(
             navController = navController,
             startDestination = HomieRoutes.HOME_FEED,
-            // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
-            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).autopilotTouchObserver(autopilot::onUserTouch)
+            modifier = Modifier.fillMaxSize().autopilotTouchObserver { autopilot.onUserTouch(it) }
         ) {
             // Module 1: Identity & Trust
             composable(HomieRoutes.ONBOARDING_AUTH) {
@@ -245,7 +272,7 @@ fun HomieApp(
                 ReviewsScreen(onBack = navigateBack)
             }
             composable(HomieRoutes.AI_ASSISTANT) {
-                AiAssistantScreen(onBack = navigateBack, onVoiceCommand = autopilot::requestMic)
+                AiAssistantScreen(onBack = navigateBack)
             }
 
             // Module 4: Co-living & Admin
@@ -271,5 +298,8 @@ fun HomieApp(
                 AdminManagementScreen(onBack = navigateBack)
             }
         }
+        AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
+        }
+    }
     }
 }

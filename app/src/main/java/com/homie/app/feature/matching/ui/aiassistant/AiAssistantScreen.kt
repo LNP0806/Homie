@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -64,13 +63,12 @@ import com.homie.app.feature.matching.data.AiReplySource
 import kotlinx.coroutines.delay
 
 @Composable
-fun AiAssistantScreen(onBack: () -> Unit, onVoiceCommand: (() -> Unit)? = null) {
+fun AiAssistantScreen(onBack: () -> Unit) {
     val viewModel: AiAssistantViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     AiAssistantContent(
         state = state,
         onBack = onBack,
-        onVoiceCommand = onVoiceCommand,
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::send,
         onClear = viewModel::clearHistory,
@@ -89,8 +87,7 @@ fun AiAssistantContent(
     onClear: () -> Unit,
     onRetry: () -> Unit,
     onMessageShown: () -> Unit,
-    onRevealFinished: (String) -> Unit = {},
-    onVoiceCommand: (() -> Unit)? = null
+    onRevealFinished: (String) -> Unit = {}
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     MatchingScaffold(
@@ -99,11 +96,6 @@ fun AiAssistantContent(
         onMessageShown = onMessageShown,
         onBack = onBack,
         actions = {
-            if (onVoiceCommand != null) {
-                IconButton(onClick = onVoiceCommand) {
-                    Icon(Icons.Default.Mic, contentDescription = "Ra lệnh bằng giọng nói")
-                }
-            }
             IconButton(onClick = { confirmClear = true }, enabled = state.messages.isNotEmpty() && !state.isTyping) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = "Xoá lịch sử")
             }
