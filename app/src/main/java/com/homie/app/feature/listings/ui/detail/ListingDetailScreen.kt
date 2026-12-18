@@ -112,7 +112,7 @@ fun ListingDetailScreen(
             onNavigate(HomieRoutes.REPORT_AND_HISTORY)
         },
         onMessageOwner = { ownerId ->
-            onNavigate(HomieRoutes.chat(viewModel.chatConversationIdFor(ownerId)))
+            onNavigate(HomieRoutes.chatWith(ownerId))
         },
         onBookAppointment = { onNavigate(HomieRoutes.APPOINTMENTS) },
         onOpenOwnerProfile = { ownerId -> onNavigate(HomieRoutes.userCompatibility(ownerId)) },
@@ -181,6 +181,7 @@ internal fun ListingDetailContent(
                         }
                         Button(
                             onClick = { onMessageOwner(item.listing.ownerId) },
+                            enabled = item.listing.ownerId.isNotBlank() && item.listing.ownerId != state.currentUserId,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)

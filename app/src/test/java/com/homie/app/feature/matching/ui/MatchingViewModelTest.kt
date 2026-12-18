@@ -96,6 +96,33 @@ class MatchingViewModelTest {
     }
 
     @Test
+    fun chatWith_createsConversationOnceAndReusesIt() = runTest {
+        val repo = FakeChatRepository()
+        val id = conversationIdFor(DEMO_USER_ID, "demo_linh")
+
+        val first = ChatViewModel(SavedStateHandle(mapOf("userId" to "demo_linh")), session, repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { first.uiState.collect {} }
+        assertNull(first.uiState.value.errorMessage)
+        first.onInputChange("Chào Linh")
+        first.send()
+        assertEquals(1, first.uiState.value.messages.size)
+
+        val second = ChatViewModel(SavedStateHandle(mapOf("userId" to "demo_linh")), session, repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { second.uiState.collect {} }
+        assertEquals(1, second.uiState.value.messages.size)
+        assertEquals(id, repo.getOrCreateConversation(DEMO_USER_ID, "demo_linh"))
+    }
+
+    @Test
+    fun chatWith_seededUserOpensExistingMessages() = runTest {
+        val vm = ChatViewModel(SavedStateHandle(mapOf("userId" to "demo_huy")), session, FakeChatRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertEquals("Gia Huy", vm.uiState.value.title)
+        assertEquals(4, vm.uiState.value.messages.size)
+    }
+
+    @Test
     fun ai_sendAddsQuestionAndDemoReply_thenClear() = runTest {
         val vm = AiAssistantViewModel(session, FakeAiAssistantRepository(null, AiMockEngine({ FakeListingRepository().observeActiveListings().first() }), { 0L }) { 1L }, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }

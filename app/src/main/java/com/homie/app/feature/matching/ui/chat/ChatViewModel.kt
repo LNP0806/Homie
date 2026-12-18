@@ -31,6 +31,12 @@ class ChatViewModel @Inject constructor(
     /** Route argument `conversationId`, see `HomieRoutes.CHAT`. */
     private val conversationId: String = savedStateHandle.get<String>("conversationId").orEmpty()
 
+    /** Route argument `userId` of `HomieRoutes.CHAT_WITH`; the conversation is then resolved from it. */
+    private val otherUserId: String? = savedStateHandle.get<String>("userId")
+
+    private suspend fun resolveConversationId(uid: String): String =
+        otherUserId?.let { repository.getOrCreateConversation(uid, it) } ?: conversationId
+
     private data class Local(val input: String = "", val userMessage: String? = null)
 
     private val local = MutableStateFlow(Local())
@@ -42,9 +48,10 @@ class ChatViewModel @Inject constructor(
                 if (uid == null) {
                     flowOf(ChatUiState(isLoading = false, errorMessage = NOT_SIGNED_IN_MESSAGE))
                 } else {
+                    val id = resolveConversationId(uid)
                     combine(
-                        repository.conversation(conversationId, uid),
-                        repository.messages(conversationId),
+                        repository.conversation(id, uid),
+                        repository.messages(id),
                         local
                     ) { info, messages, l ->
                         if (info == null) {
@@ -71,7 +78,7 @@ class ChatViewModel @Inject constructor(
         val text = local.value.input
         if (text.isBlank()) return
         viewModelScope.launch {
-            when (val result = repository.send(conversationId, uid, text)) {
+            when (val result = repository.send(resolveConversationId(uid), uid, text)) {
                 is AppResult.Success -> local.update { it.copy(input = "") }
                 is AppResult.Error -> local.update { it.copy(userMessage = result.message) }
                 AppResult.Loading -> Unit
@@ -82,7 +89,7 @@ class ChatViewModel @Inject constructor(
     fun recall(messageId: String) {
         val uid = session.currentUserIdOrNull() ?: return
         viewModelScope.launch {
-            val result = repository.recall(conversationId, messageId, uid)
+            val result = repository.recall(resolveConversationId(uid), messageId, uid)
             if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
         }
     }

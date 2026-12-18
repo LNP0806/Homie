@@ -19,7 +19,9 @@ import com.homie.app.feature.admin.data.DistrictListingCount
 import com.homie.app.feature.admin.data.ModerationAction
 import com.homie.app.feature.admin.data.TimeRangeFilter
 import com.homie.app.feature.admin.data.TrendPoint
+import com.homie.app.feature.identity.data.fake.FakeIdentityStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
@@ -27,11 +29,14 @@ import javax.inject.Singleton
 
 @Singleton
 class FakeAdminAnalyticsRepository @Inject constructor(
-    private val store: FakeAdminStore
+    private val store: FakeAdminStore,
+    private val identityStore: FakeIdentityStore = FakeIdentityStore()
 ) : AdminAnalyticsRepository {
 
     override fun observeMetrics(range: TimeRangeFilter): Flow<DashboardMetrics> =
-        store.state.map { s ->
+        combine(store.state, identityStore.verifications) { admin, submitted ->
+            admin.copy(verifications = mergeVerifications(admin.verifications, submitted))
+        }.map { s ->
             val now = System.currentTimeMillis()
             val cutoff = now - range.days * 86_400_000L
 
@@ -90,14 +95,21 @@ class FakeAdminAnalyticsRepository @Inject constructor(
         }
 }
 
+/** KYC requests submitted through Identity, shown beside the admin seed ones (admin copy wins on equal id). */
+private fun mergeVerifications(
+    adminOwned: List<VerificationRequest>,
+    submitted: List<VerificationRequest>
+): List<VerificationRequest> = adminOwned + submitted.filter { s -> adminOwned.none { it.id == s.id } }
+
 @Singleton
 class FakeAdminModerationRepository @Inject constructor(
-    private val store: FakeAdminStore
+    private val store: FakeAdminStore,
+    private val identityStore: FakeIdentityStore = FakeIdentityStore()
 ) : AdminModerationRepository {
 
     override fun observeVerifications(): Flow<List<VerificationRequest>> =
-        store.state.map { s ->
-            s.verifications.sortedWith(
+        combine(store.state, identityStore.verifications) { s, submitted ->
+            mergeVerifications(s.verifications, submitted).sortedWith(
                 compareBy<VerificationRequest> { it.status != VerificationStatus.PENDING }
                     .thenByDescending { it.createdAt }
             )
@@ -111,43 +123,11 @@ class FakeAdminModerationRepository @Inject constructor(
             )
         }
 
-    override suspend fun approveVerification(verificationId: String, adminId: String): AppResult<Unit> {
-        val target = store.state.value.verifications.firstOrNull { it.id == verificationId }
-            ?: return AppResult.Error("Không tìm thấy yêu cầu xác minh")
-
-        store.state.update { s ->
-            val updatedVerifications = s.verifications.map { v ->
-                if (v.id == verificationId) {
-                    v.copy(status = VerificationStatus.VERIFIED, rejectionReason = "", reviewedByAdminId = adminId)
-                } else {
-                    v
-                }
-            }
-            val updatedUsers = s.users.map { u ->
-                if (u.uid == target.userId) {
-                    u.copy(
-                        verificationStatus = VerificationStatus.VERIFIED,
-                        badges = (u.badges + "Đã xác minh").distinct()
-                    )
-                } else {
-                    u
-                }
-            }
-            val notif = AppNotification(
-                id = "notif_${store.seq.incrementAndGet()}",
-                userId = target.userId,
-                category = "system",
-                title = "Xác minh danh tính thành công",
-                body = "Hồ sơ của bạn đã được gắn huy hiệu Đã xác minh."
-            )
-            s.copy(
-                verifications = updatedVerifications,
-                users = updatedUsers,
-                notifications = listOf(notif) + s.notifications
-            )
-        }
-        return AppResult.Success(Unit)
-    }
+    override suspend fun approveVerification(verificationId: String, adminId: String): AppResult<Unit> =
+        review(
+            verificationId, adminId, VerificationStatus.VERIFIED, "",
+            "Xác minh danh tính thành công", "Hồ sơ của bạn đã được gắn huy hiệu Đã xác minh."
+        )
 
     override suspend fun rejectVerification(
         verificationId: String,
@@ -156,41 +136,52 @@ class FakeAdminModerationRepository @Inject constructor(
     ): AppResult<Unit> {
         val cleanReason = reason.trim()
         if (cleanReason.isEmpty()) return AppResult.Error("Vui lòng nhập lý do từ chối")
+        return review(
+            verificationId, adminId, VerificationStatus.REJECTED, cleanReason,
+            "Yêu cầu xác minh bị từ chối", "Lý do: $cleanReason"
+        )
+    }
 
-        val target = store.state.value.verifications.firstOrNull { it.id == verificationId }
+    /** Applies the decision to the admin store and, for requests submitted through Identity, to the identity store. */
+    private fun review(
+        verificationId: String,
+        adminId: String,
+        status: String,
+        reason: String,
+        notifTitle: String,
+        notifBody: String
+    ): AppResult<Unit> {
+        val target = mergeVerifications(store.state.value.verifications, identityStore.verifications.value)
+            .firstOrNull { it.id == verificationId }
             ?: return AppResult.Error("Không tìm thấy yêu cầu xác minh")
+        val approved = status == VerificationStatus.VERIFIED
 
+        fun User.reviewed() = copy(
+            verificationStatus = status,
+            badges = if (approved) (badges + "Đã xác minh").distinct() else badges
+        )
+
+        fun VerificationRequest.reviewed() =
+            if (id == verificationId) copy(status = status, rejectionReason = reason, reviewedByAdminId = adminId) else this
+
+        val notif = AppNotification(
+            id = "notif_${store.seq.incrementAndGet()}",
+            userId = target.userId,
+            category = "system",
+            title = notifTitle,
+            body = notifBody
+        )
         store.state.update { s ->
-            val updatedVerifications = s.verifications.map { v ->
-                if (v.id == verificationId) {
-                    v.copy(
-                        status = VerificationStatus.REJECTED,
-                        rejectionReason = cleanReason,
-                        reviewedByAdminId = adminId
-                    )
-                } else {
-                    v
-                }
-            }
-            val updatedUsers = s.users.map { u ->
-                if (u.uid == target.userId) {
-                    u.copy(verificationStatus = VerificationStatus.REJECTED)
-                } else {
-                    u
-                }
-            }
-            val notif = AppNotification(
-                id = "notif_${store.seq.incrementAndGet()}",
-                userId = target.userId,
-                category = "system",
-                title = "Yêu cầu xác minh bị từ chối",
-                body = "Lý do: $cleanReason"
-            )
             s.copy(
-                verifications = updatedVerifications,
-                users = updatedUsers,
+                verifications = s.verifications.map { it.reviewed() },
+                users = s.users.map { if (it.uid == target.userId) it.reviewed() else it },
                 notifications = listOf(notif) + s.notifications
             )
+        }
+        identityStore.verifications.update { list -> list.map { it.reviewed() } }
+        if (identityStore.verifications.value.any { it.id == verificationId }) {
+            identityStore.users.update { list -> list.map { if (it.uid == target.userId) it.reviewed() else it } }
+            identityStore.notifications.update { listOf(notif) + it }
         }
         return AppResult.Success(Unit)
     }

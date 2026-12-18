@@ -1,12 +1,15 @@
 package com.homie.app.feature.admin.data.fake
 
+import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.ListingStatus
 import com.homie.app.core.model.UserRole
+import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.feature.admin.data.CategoryType
 import com.homie.app.feature.admin.data.ModerationAction
 import com.homie.app.feature.admin.data.TimeRangeFilter
+import com.homie.app.feature.identity.data.fake.FakeIdentityStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,6 +39,29 @@ class FakeAdminRepositoriesTest {
         val user = management.observeUsers().first().first { it.uid == pending.userId }
         assertEquals(VerificationStatus.VERIFIED, user.verificationStatus)
         assertTrue("Đã xác minh" in user.badges)
+    }
+
+    @Test
+    fun identityKyc_reachesAdminAndReviewUpdatesIdentityUser() = runBlocking {
+        val identity = FakeIdentityStore()
+        val moderation = FakeAdminModerationRepository(FakeAdminStore(), identity)
+        val saved = identity.addVerification(VerificationRequest(userId = DEMO_USER_ID, idCardNumber = "079200000001"))
+
+        val listed = moderation.observeVerifications().first()
+        assertEquals(saved.id, listed.first { it.status == VerificationStatus.PENDING && it.userId == DEMO_USER_ID }.id)
+
+        assertTrue(moderation.approveVerification(saved.id, "admin") is AppResult.Success)
+        val approved = identity.users.value.first { it.uid == DEMO_USER_ID }
+        assertEquals(VerificationStatus.VERIFIED, approved.verificationStatus)
+        assertTrue("Đã xác minh" in approved.badges)
+        assertEquals(VerificationStatus.VERIFIED, identity.verifications.value.single().status)
+
+        // re-submit goes back to pending, then a rejection carries its reason
+        val again = identity.addVerification(VerificationRequest(userId = DEMO_USER_ID, idCardNumber = "079200000001"))
+        assertTrue(moderation.rejectVerification(again.id, "admin", "Ảnh mờ") is AppResult.Success)
+        val rejected = identity.users.value.first { it.uid == DEMO_USER_ID }
+        assertEquals(VerificationStatus.REJECTED, rejected.verificationStatus)
+        assertEquals("Ảnh mờ", identity.verifications.value.single().rejectionReason)
     }
 
     @Test

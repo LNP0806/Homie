@@ -63,7 +63,7 @@ class FakeIdentityStore @Inject constructor() {
                 category = "chat",
                 title = "Tin nhắn mới từ Ngọc Linh",
                 body = "Chào bạn, cuối tuần này bạn rảnh qua xem phòng không?",
-                deepLinkRoute = HomieRoutes.chat("demo_chat"),
+                deepLinkRoute = HomieRoutes.chatWith("demo_huy"),
                 isRead = false,
                 createdAt = System.currentTimeMillis() - 45 * 60_000L
             ),

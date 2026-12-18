@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +97,7 @@ fun ChatContent(
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
-            else -> Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            else -> Column(modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 MessageList(state, onRecall, Modifier.weight(1f))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(8.dp),
