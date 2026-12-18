@@ -73,7 +73,10 @@ import com.homie.app.feature.identity.ui.profile.MyProfileViewModel
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
-fun MyProfileScreen(onNavigate: (String) -> Unit) {
+fun MyProfileScreen(
+    onNavigate: (String) -> Unit,
+    onSignOut: (() -> Unit)? = null
+) {
     val viewModel: MyProfileViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -83,6 +86,7 @@ fun MyProfileScreen(onNavigate: (String) -> Unit) {
         onAddPhoto = viewModel::addPhoto,
         onRemovePhoto = viewModel::removePhoto,
         onNavigate = onNavigate,
+        onSignOut = onSignOut,
         onMessageShown = viewModel::onMessageShown
     )
 }
@@ -95,6 +99,7 @@ internal fun MyProfileContent(
     onAddPhoto: (String) -> Unit,
     onRemovePhoto: (String) -> Unit,
     onNavigate: (String) -> Unit,
+    onSignOut: (() -> Unit)? = null,
     onMessageShown: () -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
@@ -154,7 +159,8 @@ internal fun MyProfileContent(
                     item {
                         ProfileMenuCard(
                             unreadCount = state.unreadNotificationCount,
-                            onNavigate = onNavigate
+                            onNavigate = onNavigate,
+                            onSignOut = onSignOut
                         )
                     }
                 }
@@ -353,7 +359,8 @@ private fun PhotoGalleryCard(
 @Composable
 private fun ProfileMenuCard(
     unreadCount: Int,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    onSignOut: (() -> Unit)?
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -405,6 +412,15 @@ private fun ProfileMenuCard(
                 subtitle = "Thống kê hệ thống & kiểm duyệt",
                 onClick = { onNavigate(HomieRoutes.ADMIN_DASHBOARD) }
             )
+            if (onSignOut != null) {
+                HorizontalDivider()
+                ProfileMenuItem(
+                    icon = Icons.Default.Login,
+                    title = "Đăng xuất",
+                    subtitle = "Thoát phiên đăng nhập hiện tại",
+                    onClick = onSignOut
+                )
+            }
         }
     }
 }
