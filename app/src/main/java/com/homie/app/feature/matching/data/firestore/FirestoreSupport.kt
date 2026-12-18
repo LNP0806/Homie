@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.homie.app.core.data.FirestoreCollections
+import com.homie.app.core.data.closeListener
 import com.homie.app.core.data.firestoreCall
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.LifestyleProfile
@@ -58,7 +59,7 @@ internal suspend fun Task<Void>.awaitAck() {
 internal fun DocumentReference.asSnapshotFlow(): Flow<DocumentSnapshot> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
-            close(error)
+            closeListener(error)
         } else if (snapshot != null) {
             trySend(snapshot)
         }
@@ -70,7 +71,7 @@ internal fun DocumentReference.asSnapshotFlow(): Flow<DocumentSnapshot> = callba
 internal fun Query.asSnapshotFlow(): Flow<List<DocumentSnapshot>> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
-            close(error)
+            closeListener(error)
         } else if (snapshot != null) {
             trySend(snapshot.documents)
         }

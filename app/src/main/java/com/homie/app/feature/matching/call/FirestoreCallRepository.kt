@@ -5,6 +5,7 @@ import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.homie.app.core.data.FirestoreCollections
+import com.homie.app.core.data.closeListener
 import com.homie.app.core.domain.AppResult
 import com.homie.app.feature.matching.data.firestore.asSnapshotFlow
 import com.homie.app.feature.matching.data.firestore.cloudCall
@@ -138,7 +139,7 @@ class FirestoreCallRepository(
     override fun observeCandidates(callId: String, role: CallRole): Flow<IceCandidateData> = callbackFlow {
         val registration = candidates(callId, role).addSnapshotListener { snapshot, error ->
             if (error != null) {
-                close(error)
+                closeListener(error)
             } else if (snapshot != null) {
                 snapshot.documentChanges.filter { it.type == DocumentChange.Type.ADDED }.forEach { change ->
                     change.document.data.let(::candidateFromFields)?.let { trySend(it) }
