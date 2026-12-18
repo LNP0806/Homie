@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -34,6 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
@@ -81,11 +88,24 @@ fun SquadContent(
     onMessageShown: () -> Unit,
     onOpenHousehold: () -> Unit
 ) {
+    val showContent = !state.isLoading && state.errorMessage == null && state.squads.isNotEmpty()
     MatchingScaffold(
         title = "Nhóm ở ghép",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = onOpenHousehold) { Text("Không gian phòng") }
+        },
+        floatingActionButton = {
+            if (showContent) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenCreate,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Tạo nhóm") }
+                )
+            }
+        }
     ) { padding ->
         Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
             val error = state.errorMessage
@@ -96,24 +116,12 @@ fun SquadContent(
                     message = "Bạn chưa thuộc nhóm nào",
                     action = EmptyStateAction("Tạo nhóm", onOpenCreate)
                 )
-                else -> Column {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(state.squads, key = { it.squad.id }) { detail ->
-                            SquadCard(detail, onPin, onVote)
-                        }
-                    }
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onOpenCreate, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Text("Tạo nhóm mới")
-                        }
-                        OutlinedButton(onClick = onOpenHousehold, modifier = Modifier.fillMaxWidth()) {
-                            Text("Chuyển sang Không gian phòng")
-                        }
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.squads, key = { it.squad.id }) { detail ->
+                        SquadCard(detail, onPin, onVote)
                     }
                 }
             }
@@ -124,53 +132,93 @@ fun SquadContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Who is in the group first, then what the group is deciding (pinned listings + votes); pinning is on demand. */
 @Composable
 private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVote: (String, String) -> Unit) {
     var listingId by remember(detail.squad.id) { mutableStateOf("") }
+    var pinOpen by remember(detail.squad.id) { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(detail.squad.name, style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Thành viên (${detail.members.size}/$SQUAD_MAX_MEMBERS)",
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(detail.squad.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                StatusPill(
+                    "${detail.members.size}/$SQUAD_MAX_MEMBERS người",
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 detail.members.forEach { member ->
-                    val label = if (member.uid == detail.squad.leaderId) "${member.displayName} (trưởng nhóm)" else member.displayName
-                    AssistChip(onClick = {}, label = { Text(label) })
+                    MemberChip(member.displayName, isLeader = member.uid == detail.squad.leaderId)
                 }
             }
+            HorizontalDivider()
             Text("Tin đăng đã ghim", style = MaterialTheme.typography.titleSmall)
             if (detail.squad.pinnedListingIds.isEmpty()) {
-                Text("Chưa ghim tin nào", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Chưa ghim tin nào",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             detail.squad.pinnedListingIds.forEach { id ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(id, style = MaterialTheme.typography.bodyMedium)
-                        Text("${detail.votesByListing[id] ?: 0} phiếu", style = MaterialTheme.typography.bodySmall)
+                val votes = detail.votesByListing[id] ?: 0
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(id, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        LinearProgressIndicator(
+                            progress = { if (detail.members.isEmpty()) 0f else votes.toFloat() / detail.members.size },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            "$votes/${detail.members.size} phiếu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (detail.myVote == id) {
-                        AssistChip(onClick = {}, label = { Text("Bạn đã chọn") })
+                        StatusPill("Bạn đã chọn", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                     } else {
                         OutlinedButton(onClick = { onVote(detail.squad.id, id) }) { Text("Bình chọn") }
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = listingId,
-                    onValueChange = { listingId = it },
-                    modifier = Modifier.weight(1f),
-                    label = { Text("Mã tin đăng") },
-                    singleLine = true
-                )
-                Button(onClick = {
-                    onPin(detail.squad.id, listingId)
-                    listingId = ""
-                }) { Text("Ghim") }
+            if (pinOpen) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = listingId,
+                        onValueChange = { listingId = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Mã tin đăng") },
+                        singleLine = true
+                    )
+                    Button(onClick = {
+                        onPin(detail.squad.id, listingId)
+                        listingId = ""
+                        pinOpen = false
+                    }) { Text("Ghim") }
+                }
+            } else {
+                TextButton(onClick = { pinOpen = true }) {
+                    Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Ghim tin đăng", modifier = Modifier.padding(start = 8.dp))
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun MemberChip(name: String, isLeader: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        UserAvatar(name, size = 48)
+        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        if (isLeader) {
+            Text("Trưởng nhóm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         }
     }
 }

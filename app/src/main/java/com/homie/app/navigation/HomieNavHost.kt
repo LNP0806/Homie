@@ -1,5 +1,7 @@
 package com.homie.app.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -15,11 +17,14 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +53,9 @@ import com.homie.app.feature.listings.ui.MyAndSavedListingsScreen
 import com.homie.app.feature.listings.ui.ReportAndHistoryScreen
 import com.homie.app.feature.listings.ui.SearchFilterScreen
 import com.homie.app.feature.matching.ui.AiAssistantScreen
+import com.homie.app.feature.matching.ui.CallHost
+import com.homie.app.feature.matching.ui.CallScreen
+import com.homie.app.feature.matching.ui.InCallBar
 import com.homie.app.feature.matching.ui.AppointmentsScreen
 import com.homie.app.feature.matching.ui.ChatScreen
 import com.homie.app.feature.matching.ui.MatchExplorerScreen
@@ -73,7 +81,9 @@ private val bottomTabs = listOf(
 fun HomieApp(
     isDarkMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
-    onSignOut: (() -> Unit)? = null
+    onSignOut: (() -> Unit)? = null,
+    /** Emits when the ongoing-call notification is tapped, to bring the call screen back. */
+    openCallRequests: Flow<Unit> = emptyFlow()
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -86,9 +96,17 @@ fun HomieApp(
         }
     }
     val navigateBack: () -> Unit = { navController.popBackStack() }
+    val openCall: () -> Unit = {
+        if (navController.currentDestination?.route != HomieRoutes.CALL) navigateTo(HomieRoutes.CALL)
+    }
+    LaunchedEffect(Unit) { openCallRequests.collect { openCall() } }
 
+    Box {
     Scaffold(
         bottomBar = {
+            Column {
+            // A call that runs while another screen is open: tap to return to it.
+            if (currentRoute != HomieRoutes.CALL) InCallBar(onReturn = openCall)
             if (showBottomBar) {
                 NavigationBar {
                     bottomTabs.forEach { tab ->
@@ -116,6 +134,7 @@ fun HomieApp(
                         )
                     }
                 }
+            }
             }
         }
     ) { innerPadding ->
@@ -220,6 +239,15 @@ fun HomieApp(
                     onNavigate = navigateTo
                 )
             }
+            composable(HomieRoutes.CALL) {
+                CallScreen(
+                    onClose = { if (navController.currentDestination?.route == HomieRoutes.CALL) navController.popBackStack() },
+                    onOpenChat = { conversationId ->
+                        navController.popBackStack(HomieRoutes.CALL, inclusive = true)
+                        navigateTo(HomieRoutes.chat(conversationId))
+                    }
+                )
+            }
             composable(HomieRoutes.APPOINTMENTS) {
                 AppointmentsScreen(onBack = navigateBack)
             }
@@ -256,5 +284,7 @@ fun HomieApp(
                 AdminManagementScreen(onBack = navigateBack)
             }
         }
+    }
+    CallHost(currentRoute = currentRoute, callRoute = HomieRoutes.CALL, openCall = openCall)
     }
 }

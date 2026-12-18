@@ -1,7 +1,6 @@
 package com.homie.app.feature.matching.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,6 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.Alignment
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
@@ -77,41 +82,42 @@ fun ReviewsContent(
     onRetry: () -> Unit,
     onMessageShown: () -> Unit
 ) {
+    val showFab = !state.isLoading && state.errorMessage == null
     MatchingScaffold(
         title = "Đánh giá & Nhận xét",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack
+        onBack = onBack,
+        floatingActionButton = {
+            if (showFab) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenForm,
+                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    text = { Text("Viết đánh giá") }
+                )
+            }
+        }
     ) { padding ->
         Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
             val error = state.errorMessage
             when {
                 state.isLoading -> LoadingState()
                 error != null -> ErrorState(error, onRetry)
-                else -> Column {
-                    Box(Modifier.weight(1f)) {
-                        if (state.reviews.isEmpty()) {
-                            EmptyState(message = "Bạn chưa nhận được đánh giá nào")
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                state.average?.let { average ->
-                                    item {
-                                        Text(
-                                            "Điểm trung bình: ${formatRating(average)} / 5 (${state.reviews.size} đánh giá)",
-                                            style = MaterialTheme.typography.titleLarge
-                                        )
-                                    }
-                                }
-                                items(state.reviews, key = { it.review.id }) { ReviewCard(it) }
-                            }
-                        }
+                state.reviews.isEmpty() -> EmptyState(message = "Bạn chưa nhận được đánh giá nào")
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "summary") { RatingSummary(state.reviews, state.average) }
+                    item(key = "list_header") {
+                        Text(
+                            "Nhận xét (${state.reviews.size})",
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Button(onClick = onOpenForm, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Viết đánh giá")
-                    }
+                    items(state.reviews, key = { it.review.id }) { ReviewCard(it) }
                 }
             }
         }
@@ -123,13 +129,62 @@ fun ReviewsContent(
 
 internal fun formatRating(value: Double): String = String.format(Locale.US, "%.1f", value)
 
+private fun Review.ratingFor(criterion: ReviewCriterion): Int = when (criterion) {
+    ReviewCriterion.CLEANLINESS -> cleanlinessRating
+    ReviewCriterion.PUNCTUALITY -> punctualityRating
+    ReviewCriterion.RESPECT -> respectRating
+    ReviewCriterion.COMMUNICATION -> communicationRating
+    ReviewCriterion.RELIABILITY -> reliabilityRating
+}
+
+/** Overall score first, then one bar per criterion, so strengths and weak spots read at a glance. */
+@Composable
+private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
+    val overall = average ?: reviews.map { it.review.overallRating() }.average()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(formatRating(overall), style = MaterialTheme.typography.displaySmall)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    StarRow(overall, starSize = 20)
+                    Text(
+                        "${reviews.size} đánh giá",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            ReviewCriterion.entries.forEach { criterion ->
+                val value = reviews.map { it.review.ratingFor(criterion) }.average()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(criterion.label, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodyMedium)
+                    LinearProgressIndicator(
+                        progress = { (value / 5).toFloat() },
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Text(formatRating(value), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReviewCard(item: ReviewItem) {
+    val name = item.author?.displayName ?: "Ẩn danh"
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(item.author?.displayName ?: "Ẩn danh", style = MaterialTheme.typography.titleMedium)
-                Text("${formatRating(item.review.overallRating())} ★", style = MaterialTheme.typography.titleMedium)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                UserAvatar(name, size = 40)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    StarRow(item.review.overallRating())
+                }
+                Text(formatRating(item.review.overallRating()), style = MaterialTheme.typography.titleMedium)
             }
             if (item.review.comment.isNotBlank()) Text(item.review.comment, style = MaterialTheme.typography.bodyMedium)
         }

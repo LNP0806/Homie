@@ -21,6 +21,10 @@ val localProps = Properties().apply {
 
 val mapsApiKey = localProps.getProperty("MAPS_API_KEY", "")
 val geminiApiKey = localProps.getProperty("GEMINI_API_KEY", "")
+// Debug only: run against the local Firebase emulators (demo-homie) instead of FAKE data; release is always false.
+val useFirebaseEmulator = localProps.getProperty("USE_FIREBASE_EMULATOR", "false").trim().toBoolean()
+// Debug emulator mode only: "email:password" of a seeded emulator user that is signed in at start (see firebase/seed-calls.mjs).
+val emulatorLogin = localProps.getProperty("EMULATOR_LOGIN", "").trim()
 
 android {
     namespace = "com.homie.app"
@@ -40,7 +44,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "$useFirebaseEmulator")
+            buildConfigField("String", "EMULATOR_LOGIN", "\"$emulatorLogin\"")
+        }
         release {
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
+            buildConfigField("String", "EMULATOR_LOGIN", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -112,6 +122,9 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)
+
+    // WebRTC (1-1 voice/video calls)
+    implementation(libs.stream.webrtc)
 
     // ML Kit Text Recognition (CCCD OCR)
     implementation(libs.mlkit.text.recognition)

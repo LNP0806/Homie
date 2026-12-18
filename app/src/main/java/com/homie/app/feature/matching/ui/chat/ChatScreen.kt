@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -15,18 +14,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +33,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.foundation.layout.Row
+import com.homie.app.feature.matching.call.CallOutcome
+import com.homie.app.feature.matching.call.CallType
+import com.homie.app.feature.matching.call.callLogText
+import com.homie.app.core.ui.components.EmptyState
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
@@ -58,14 +62,34 @@ fun ChatScreen(
     onNavigate: (String) -> Unit
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
+    val callViewModel: CallViewModel = hiltViewModel()
+    val callButtonsViewModel: ChatCallViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val callButtons by callButtonsViewModel.buttons.collectAsStateWithLifecycle()
+    val callMessage by callViewModel.message.collectAsStateWithLifecycle()
+
+    var pendingType by remember { mutableStateOf(CallType.VOICE) }
+    val gate = rememberCallPermissionGate { result ->
+        val type = if (pendingType == CallType.VIDEO && result.useCamera) CallType.VIDEO else CallType.VOICE
+        callViewModel.startCall(callButtons.conversationId, callButtons.peerId, type, result.notice)
+    }
     ChatContent(
-        state = state,
+        state = state.copy(userMessage = state.userMessage ?: callMessage),
+        showCallButtons = callButtons.visible,
+        onCall = { video ->
+            if (callViewModel.ensureCallsAvailable()) {
+                pendingType = if (video) CallType.VIDEO else CallType.VOICE
+                gate(video)
+            }
+        },
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::send,
         onRecall = viewModel::recall,
         onRetry = viewModel::retry,
-        onMessageShown = viewModel::onMessageShown,
+        onMessageShown = {
+            viewModel.onMessageShown()
+            callViewModel.onMessageShown()
+        },
         onBack = onBack,
         onOpenAppointments = { onNavigate(HomieRoutes.APPOINTMENTS) }
     )
@@ -80,7 +104,9 @@ fun ChatContent(
     onRetry: () -> Unit,
     onMessageShown: () -> Unit,
     onBack: () -> Unit,
-    onOpenAppointments: () -> Unit
+    onOpenAppointments: () -> Unit,
+    showCallButtons: Boolean = false,
+    onCall: (video: Boolean) -> Unit = {}
 ) {
     MatchingScaffold(
         title = state.title.ifBlank { "Trò chuyện" },
@@ -89,7 +115,17 @@ fun ChatContent(
         onBack = onBack,
         actions = {
             if (state.errorMessage == null && !state.isLoading) {
-                TextButton(onClick = onOpenAppointments) { Text("Hẹn xem phòng") }
+                if (showCallButtons) {
+                    IconButton(onClick = { onCall(false) }) {
+                        Icon(Icons.Default.Call, contentDescription = "Gọi thoại")
+                    }
+                    IconButton(onClick = { onCall(true) }) {
+                        Icon(Icons.Default.Videocam, contentDescription = "Gọi video")
+                    }
+                }
+                IconButton(onClick = onOpenAppointments) {
+                    Icon(Icons.Default.Event, contentDescription = "Hẹn xem phòng")
+                }
             }
         }
     ) { padding ->
@@ -97,24 +133,27 @@ fun ChatContent(
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
-            else -> Column(modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                MessageList(state, onRecall, Modifier.weight(1f))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = state.input,
-                        onValueChange = onInputChange,
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Nhập tin nhắn") },
-                        maxLines = 4
-                    )
-                    IconButton(onClick = onSend, enabled = state.canSend) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gửi")
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding()
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (state.messages.isEmpty()) {
+                        EmptyState(message = "Hai bạn đã ghép đôi. Gửi lời chào đầu tiên nhé!")
+                    } else {
+                        MessageList(state, onRecall, Modifier.fillMaxSize())
                     }
                 }
+                ChatInputBar(
+                    value = state.input,
+                    onValueChange = onInputChange,
+                    placeholder = "Nhập tin nhắn",
+                    canSend = state.canSend,
+                    onSend = onSend
+                )
             }
         }
     }
@@ -133,6 +172,10 @@ private fun MessageList(state: ChatUiState, onRecall: (String) -> Unit, modifier
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(state.messages, key = { it.id }) { message ->
+            if (message.type == "call") {
+                CallLogRow(message)
+                return@items
+            }
             MessageBubble(
                 message = message,
                 isMine = message.senderId == state.currentUserId,
@@ -143,13 +186,39 @@ private fun MessageList(state: ChatUiState, onRecall: (String) -> Unit, modifier
     }
 }
 
+/** Centred row for a finished call ("Cuộc gọi thoại · 3:12", "Cuộc gọi video nhỡ", "Đã từ chối", "Máy bận"). */
+@Composable
+private fun CallLogRow(message: ChatMessage) {
+    val callType = message.callType ?: CallType.VOICE
+    val outcome = message.callOutcome
+    val text = if (outcome != null) callLogText(callType, outcome, message.callDurationSec) else message.content
+    val missed = outcome == CallOutcome.MISSED || outcome == CallOutcome.DECLINED || outcome == CallOutcome.BUSY
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    when {
+                        missed -> Icons.Default.CallMissed
+                        callType == CallType.VIDEO -> Icons.Default.Videocam
+                        else -> Icons.Default.Call
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp),
+                    tint = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(message: ChatMessage, isMine: Boolean, canRecall: Boolean, onRecall: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = bubbleShape(isMine),
             color = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .widthIn(max = 280.dp)
