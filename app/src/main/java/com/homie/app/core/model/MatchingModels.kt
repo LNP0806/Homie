@@ -1,5 +1,7 @@
 package com.homie.app.core.model
 
+import com.google.firebase.firestore.PropertyName
+
 /**
  * Firestore documents for Matching & Communication module.
  */
@@ -25,7 +27,7 @@ data class Match(
 data class Conversation(
     val id: String = "",
     val participantIds: List<String> = emptyList(),
-    val isGroup: Boolean = false,
+    @get:PropertyName("isGroup") @set:PropertyName("isGroup") var isGroup: Boolean = false,
     val squadId: String? = null,
     val title: String = "",
     val lastMessage: String = "",
@@ -41,7 +43,7 @@ data class ChatMessage(
     val content: String = "",
     val mediaUrl: String? = null,
     val sharedListingId: String? = null,
-    val isRecalled: Boolean = false,
+    @get:PropertyName("isRecalled") @set:PropertyName("isRecalled") var isRecalled: Boolean = false,
     val seenBy: List<String> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
     /** type == "call" only: voice | video, completed | missed | declined | busy, and the connected seconds. */

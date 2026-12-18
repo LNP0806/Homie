@@ -40,3 +40,41 @@ for (const [name, data] of [
     });
   });
 }
+
+describe('users: admin managing another user', () => {
+  const ref = (uid, target) => doc(as(uid), `users/${target}`);
+
+  it('lets an admin approve or reject KYC, toggle role and visibility on another user', async () => {
+    await seedUsers();
+    await assertSucceeds(updateDoc(ref(ADMIN, ALICE), { verificationStatus: 'verified', badges: ['Đã xác minh'] }));
+    await assertSucceeds(updateDoc(ref(ADMIN, ALICE), { verificationStatus: 'rejected' }));
+    await assertSucceeds(updateDoc(ref(ADMIN, ALICE), { role: 'admin' }));
+    await assertSucceeds(updateDoc(ref(ADMIN, ALICE), { isProfileVisible: false, updatedAt: 5 }));
+  });
+
+  it('denies an admin changing anything else on another user, or deleting the document', async () => {
+    await seedUsers();
+    await assertFails(updateDoc(ref(ADMIN, ALICE), { trustScore: 1 }));
+    await assertFails(updateDoc(ref(ADMIN, ALICE), { displayName: 'X' }));
+    await assertFails(updateDoc(ref(ADMIN, ALICE), { role: 'user', email: 'x@y.z' }));
+    await assertFails(deleteDoc(ref(ADMIN, ALICE)));
+  });
+
+  it('denies a non-admin changing another user, and a user promoting or verifying themself', async () => {
+    await seedUsers();
+    await seed(env, [['users/bob1', { uid: 'bob1', role: 'user' }]]);
+    await assertFails(updateDoc(ref('bob1', ALICE), { isProfileVisible: false }));
+    await assertFails(updateDoc(ref('bob1', ALICE), { verificationStatus: 'verified' }));
+    await assertFails(updateDoc(ref(ALICE, ALICE), { role: 'admin' }));
+    await assertFails(updateDoc(ref(ALICE, ALICE), { verificationStatus: 'verified' }));
+    await assertFails(updateDoc(ref(ALICE, ALICE), { badges: ['Đã xác minh'] }));
+  });
+
+  it('lets an admin update a verification request, denies the owner', async () => {
+    await seedUsers();
+    await seed(env, [['verifications/v1', { id: 'v1', userId: ALICE, status: 'pending' }]]);
+    await assertFails(updateDoc(doc(as(ALICE), 'verifications/v1'), { status: 'verified' }));
+    await assertSucceeds(updateDoc(doc(as(ADMIN), 'verifications/v1'),
+      { status: 'verified', rejectionReason: '', reviewedByAdminId: ADMIN }));
+  });
+});
