@@ -76,3 +76,14 @@ Ghi chú:
 - Giới hạn đã biết (PII): mọi người dùng đã đăng nhập đọc được mọi tài liệu `users/{uid}`, gồm `email`, `phoneNumber`, `fcmToken`; việc tách PII sang tài liệu riêng chờ module Identity. Luật `users` đã chặn tự ghi `role`, `verificationStatus`, `badges`, `trustScore` (tạo: không có hoặc bằng mặc định của `User`; sửa: không đổi).
 - Giới hạn đã biết (đọc tài liệu chưa tồn tại): `get` một swipe, match, conversation hoặc request chưa tồn tại chỉ được phép khi id chứa uid của người gọi; appointment và squad (id tự sinh) không đọc được khi chưa tồn tại.
 - Giới hạn đã biết (`awaitAck`): một lần ghi không nhận phản hồi từ server trong 4 giây được coi là thành công (ghi offline không bao giờ hoàn tất), nên nếu server từ chối muộn thì thay đổi cục bộ bị hoàn lại mà không báo lỗi.
+
+## Chi tiết trường bổ sung (Co-living & Admin)
+
+- `households/{hid}/notes/{noteId}` (`HouseholdNote`): `id`, `householdId`, `authorId`, `content`, `isPinned`, `createdAt`.
+- `households/{hid}/polls/{pollId}` (`HouseholdPoll`): `id`, `householdId`, `question`, `options`, `votesByUser` (`Map<String, Int>`), `createdAt`.
+- `households/{hid}/shopping_items/{itemId}` (`ShoppingItem`): `id`, `householdId`, `name`, `quantity`, `isChecked`, `addedByUserId`, `createdAt`.
+- `households/{hid}/settlements/{settlementId}` (`Settlement`): `id`, `householdId`, `fromUserId`, `toUserId`, `amountVnd`, `settledAt`.
+- `households/{hid}/chore_logs/{logId}` (`ChoreLog`): `id`, `householdId`, `choreId`, `choreTitle`, `completedByUserId`, `proofImageUrl`, `completedAt`.
+- `households/{hid}/agreements/{agreementId}` (`RoommateAgreement`): `signaturesByUser` lưu chuỗi tọa độ nét vẽ chuẩn hoá (`0..1`, phân tách nét bằng `|`, điểm bằng `;`), không cần Firebase Storage.
+- `categories/{categoryId}` (`AdminCategory`): `id`, `type` (`amenity` \| `district` \| `lifestyle_question`), `name`, `isActive`.
+- `templates/{templateId}` (`AgreementTemplate`): `id`, `name`, `description`, `defaultUtilitySplitRule`, `defaultQuietHours`, `defaultOvernightGuestPolicy`, `defaultPetPolicy`.
