@@ -1,5 +1,7 @@
 package com.homie.app.feature.identity.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,16 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
@@ -83,6 +88,7 @@ fun MyProfileScreen(
     MyProfileContent(
         state = state,
         onUpdateProfile = viewModel::updateBasicInfo,
+        onUpdateAvatar = viewModel::updateAvatar,
         onAddPhoto = viewModel::addPhoto,
         onRemovePhoto = viewModel::removePhoto,
         onNavigate = onNavigate,
@@ -96,6 +102,7 @@ fun MyProfileScreen(
 internal fun MyProfileContent(
     state: MyProfileUiState,
     onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdateAvatar: (String) -> Unit,
     onAddPhoto: (String) -> Unit,
     onRemovePhoto: (String) -> Unit,
     onNavigate: (String) -> Unit,
@@ -104,6 +111,16 @@ internal fun MyProfileContent(
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
     var showAddPhotoDialog by remember { mutableStateOf(false) }
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) onUpdateAvatar(uri.toString())
+    }
+    val galleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) onAddPhoto(uri.toString())
+    }
 
     IdentityScaffold(
         title = "Hồ sơ cá nhân",
@@ -144,13 +161,16 @@ internal fun MyProfileContent(
                     item {
                         ProfileHeaderCard(
                             user = user,
-                            onEditClick = { showEditDialog = true }
+                            onEditClick = { showEditDialog = true },
+                            onChangeAvatarClick = { avatarPicker.launch("image/*") },
+                            onPreviewClick = { onNavigate(HomieRoutes.userCompatibility(user.uid)) }
                         )
                     }
 
                     item {
                         PhotoGalleryCard(
                             photoUrls = user.photoUrls,
+                            onPickFromDevice = { galleryPicker.launch("image/*") },
                             onAddPhotoClick = { showAddPhotoDialog = true },
                             onRemovePhoto = onRemovePhoto
                         )
@@ -211,7 +231,9 @@ internal fun MyProfileContent(
 @Composable
 private fun ProfileHeaderCard(
     user: User,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onChangeAvatarClick: () -> Unit,
+    onPreviewClick: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -222,27 +244,29 @@ private fun ProfileHeaderCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (user.avatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = user.avatarUrl,
-                        contentDescription = user.displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(68.dp)
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(68.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = user.displayName.take(1).uppercase(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                Box(modifier = Modifier.clickable(onClick = onChangeAvatarClick)) {
+                    if (user.avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = user.avatarUrl,
+                            contentDescription = user.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = user.displayName.take(1).uppercase(),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -265,7 +289,15 @@ private fun ProfileHeaderCard(
                 }
             }
 
-            VerificationBadgeChip(status = user.verificationStatus)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                VerificationBadgeChip(status = user.verificationStatus)
+                user.badges.forEach { badge ->
+                    AssistChip(onClick = {}, label = { Text(badge) })
+                }
+            }
 
             if (user.bio.isNotBlank()) {
                 Text(user.bio, style = MaterialTheme.typography.bodyMedium)
@@ -278,6 +310,28 @@ private fun ProfileHeaderCard(
                     }
                 }
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onChangeAvatarClick,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Đổi ảnh đại diện")
+                }
+                OutlinedButton(
+                    onClick = onPreviewClick,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Xem trước hồ sơ")
+                }
+            }
         }
     }
 }
@@ -285,6 +339,7 @@ private fun ProfileHeaderCard(
 @Composable
 private fun PhotoGalleryCard(
     photoUrls: List<String>,
+    onPickFromDevice: () -> Unit,
     onAddPhotoClick: () -> Unit,
     onRemovePhoto: (String) -> Unit
 ) {
@@ -303,13 +358,23 @@ private fun PhotoGalleryCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                OutlinedButton(
-                    onClick = onAddPhotoClick,
-                    enabled = photoUrls.size < 6
-                ) {
-                    Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Thêm ảnh")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onPickFromDevice,
+                        enabled = photoUrls.size < 6
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Từ máy")
+                    }
+                    OutlinedButton(
+                        onClick = onAddPhotoClick,
+                        enabled = photoUrls.size < 6
+                    ) {
+                        Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("URL")
+                    }
                 }
             }
 
@@ -400,7 +465,7 @@ private fun ProfileMenuCard(
             )
             HorizontalDivider()
             ProfileMenuItem(
-                icon = Icons.Default.Login,
+                icon = Icons.AutoMirrored.Filled.Login,
                 title = "Onboarding & Đăng nhập",
                 subtitle = "Xem lại màn hình giới thiệu / đổi tài khoản",
                 onClick = { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
@@ -415,7 +480,7 @@ private fun ProfileMenuCard(
             if (onSignOut != null) {
                 HorizontalDivider()
                 ProfileMenuItem(
-                    icon = Icons.Default.Login,
+                    icon = Icons.AutoMirrored.Filled.Logout,
                     title = "Đăng xuất",
                     subtitle = "Thoát phiên đăng nhập hiện tại",
                     onClick = onSignOut

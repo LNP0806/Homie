@@ -52,16 +52,43 @@ class OnboardingAuthViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     preferencesRepository.setOnboardingCompleted(true)
+                    if (state.authMode == AuthMode.REGISTER) {
+                        authRepository.sendEmailVerification()
+                    }
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            userMessage = if (state.authMode == AuthMode.SIGN_IN) "Đăng nhập thành công" else "Tạo tài khoản thành công"
+                            userMessage = if (state.authMode == AuthMode.SIGN_IN) {
+                                "Đăng nhập thành công"
+                            } else {
+                                "Tạo tài khoản thành công. Vui lòng kiểm tra email xác thực."
+                            }
                         )
                     }
                     onSuccess()
                 }
                 is AppResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, userMessage = result.message)
+                }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun signInWithGoogle(email: String, displayName: String, onSuccess: () -> Unit) {
+        if (_uiState.value.isSubmitting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true) }
+            when (val res = authRepository.signInWithGoogleDemoOrToken(email, displayName)) {
+                is AppResult.Success -> {
+                    preferencesRepository.setOnboardingCompleted(true)
+                    _uiState.update {
+                        it.copy(isSubmitting = false, userMessage = "Đăng nhập Google thành công")
+                    }
+                    onSuccess()
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, userMessage = res.message)
                 }
                 AppResult.Loading -> Unit
             }

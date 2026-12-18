@@ -16,6 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -231,7 +232,7 @@ private fun StepWeights(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    CriterionSlider("Ưu tiên Giờ giấc", "Ít quan trọng", "Rất quan trọng", profile.weightSleep) { v ->
+    CriterionSlider("Ưu tiên Giờ giấc ngủ", "Ít quan trọng", "Rất quan trọng", profile.weightSleep) { v ->
         onUpdate { it.copy(weightSleep = v) }
     }
     CriterionSlider("Ưu tiên Sạch sẽ", "Ít quan trọng", "Rất quan trọng", profile.weightCleanliness) { v ->
@@ -243,8 +244,14 @@ private fun StepWeights(
     CriterionSlider("Ưu tiên Thú cưng", "Ít quan trọng", "Rất quan trọng", profile.weightPets) { v ->
         onUpdate { it.copy(weightPets = v) }
     }
-    CriterionSlider("Ưu tiên Khách & Tiếng ồn", "Ít quan trọng", "Rất quan trọng", profile.weightNoise) { v ->
-        onUpdate { it.copy(weightNoise = v, weightGuests = v) }
+    CriterionSlider("Ưu tiên Nấu ăn", "Ít quan trọng", "Rất quan trọng", profile.weightCooking) { v ->
+        onUpdate { it.copy(weightCooking = v) }
+    }
+    CriterionSlider("Ưu tiên Khách ghé chơi", "Ít quan trọng", "Rất quan trọng", profile.weightGuests) { v ->
+        onUpdate { it.copy(weightGuests = v) }
+    }
+    CriterionSlider("Ưu tiên Độ ồn", "Ít quan trọng", "Rất quan trọng", profile.weightNoise) { v ->
+        onUpdate { it.copy(weightNoise = v) }
     }
 }
 
@@ -276,11 +283,14 @@ private fun StepHardConstraints(
         text = "Ngân sách: ${formatVndMillions(profile.minBudgetVnd)} – ${formatVndMillions(profile.maxBudgetVnd)} / tháng",
         style = MaterialTheme.typography.labelLarge
     )
-    Slider(
-        value = (profile.maxBudgetVnd / 500_000L).toFloat().coerceIn(2f, 20f),
-        onValueChange = { step ->
-            val maxVnd = step.roundToInt() * 500_000L
-            onUpdate { it.copy(maxBudgetVnd = maxVnd.coerceAtLeast(it.minBudgetVnd)) }
+    val minStep = (profile.minBudgetVnd / 500_000L).toFloat().coerceIn(2f, 20f)
+    val maxStep = (profile.maxBudgetVnd / 500_000L).toFloat().coerceIn(minStep, 20f)
+    RangeSlider(
+        value = minStep..maxStep,
+        onValueChange = { range ->
+            val minVnd = range.start.roundToInt() * 500_000L
+            val maxVnd = (range.endInclusive.roundToInt() * 500_000L).coerceAtLeast(minVnd)
+            onUpdate { it.copy(minBudgetVnd = minVnd, maxBudgetVnd = maxVnd) }
         },
         valueRange = 2f..20f
     )
