@@ -1,5 +1,7 @@
 package com.homie.app.feature.matching.di
 
+import com.google.firebase.firestore.FirebaseFirestore
+import com.homie.app.core.di.DataSourceMode
 import com.homie.app.feature.matching.data.AiAssistantRepository
 import com.homie.app.feature.matching.data.AppointmentRepository
 import com.homie.app.feature.matching.data.ChatRepository
@@ -12,31 +14,79 @@ import com.homie.app.feature.matching.data.fake.FakeChatRepository
 import com.homie.app.feature.matching.data.fake.FakeMatchRepository
 import com.homie.app.feature.matching.data.fake.FakeReviewRepository
 import com.homie.app.feature.matching.data.fake.FakeSquadRepository
-import dagger.Binds
+import com.homie.app.feature.matching.data.firestore.FirebaseAiAssistantRepository
+import com.homie.app.feature.matching.data.firestore.FirestoreAppointmentRepository
+import com.homie.app.feature.matching.data.firestore.FirestoreChatRepository
+import com.homie.app.feature.matching.data.firestore.FirestoreMatchRepository
+import com.homie.app.feature.matching.data.firestore.FirestoreReviewRepository
+import com.homie.app.feature.matching.data.firestore.FirestoreSquadRepository
+import com.homie.app.feature.matching.data.firestore.GeminiTextGenerator
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Provider
+import javax.inject.Singleton
 
-// shortcut: fake-only binding, switch on DataSourceMode when Firestore repos land (weeks 9–11)
+/**
+ * Binds the Matching repositories once at startup: Firestore implementations when Firebase is configured
+ * ([DataSourceMode.FIREBASE]), the in-memory fakes otherwise. The fakes are taken through [Provider] so only
+ * the selected implementation is ever constructed.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class MatchingModule {
+object MatchingModule {
 
-    @Binds
-    abstract fun bindMatchRepository(impl: FakeMatchRepository): MatchRepository
+    /** The Firestore instance when this build uses cloud data, null when it uses the fakes. */
+    private fun cloud(mode: DataSourceMode, db: FirebaseFirestore?): FirebaseFirestore? =
+        if (mode == DataSourceMode.FIREBASE) db else null
 
-    @Binds
-    abstract fun bindChatRepository(impl: FakeChatRepository): ChatRepository
+    @Provides
+    @Singleton
+    fun provideMatchRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeMatchRepository>
+    ): MatchRepository = cloud(mode, db)?.let(::FirestoreMatchRepository) ?: fake.get()
 
-    @Binds
-    abstract fun bindAppointmentRepository(impl: FakeAppointmentRepository): AppointmentRepository
+    @Provides
+    @Singleton
+    fun provideChatRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeChatRepository>
+    ): ChatRepository = cloud(mode, db)?.let(::FirestoreChatRepository) ?: fake.get()
 
-    @Binds
-    abstract fun bindSquadRepository(impl: FakeSquadRepository): SquadRepository
+    @Provides
+    @Singleton
+    fun provideAppointmentRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeAppointmentRepository>
+    ): AppointmentRepository = cloud(mode, db)?.let(::FirestoreAppointmentRepository) ?: fake.get()
 
-    @Binds
-    abstract fun bindReviewRepository(impl: FakeReviewRepository): ReviewRepository
+    @Provides
+    @Singleton
+    fun provideSquadRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeSquadRepository>
+    ): SquadRepository = cloud(mode, db)?.let(::FirestoreSquadRepository) ?: fake.get()
 
-    @Binds
-    abstract fun bindAiAssistantRepository(impl: FakeAiAssistantRepository): AiAssistantRepository
+    @Provides
+    @Singleton
+    fun provideReviewRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeReviewRepository>
+    ): ReviewRepository = cloud(mode, db)?.let(::FirestoreReviewRepository) ?: fake.get()
+
+    @Provides
+    @Singleton
+    fun provideAiAssistantRepository(
+        mode: DataSourceMode,
+        db: FirebaseFirestore?,
+        fake: Provider<FakeAiAssistantRepository>
+    ): AiAssistantRepository =
+        cloud(mode, db)?.let { FirebaseAiAssistantRepository(it, GeminiTextGenerator()) } ?: fake.get()
 }

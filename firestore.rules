@@ -1,0 +1,313 @@
+rules_version = '2';
+
+// Matching & Communication rules. Spark plan: no Cloud Functions, so every invariant is enforced here.
+// Collections of other modules are denied by default until their owners add rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Keys whose value differs between the stored and the incoming document.
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Id of the pair {a, b}, the same whichever order they are given (uids are compared as strings).
+    function pairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+
+    function docPath(collection, id) {
+      return /databases/$(database)/documents/$(collection)/$(id);
+    }
+
+    // A document id built from uids ("<prefix><a>_<b>") names the caller as a party when the caller's uid is one of
+    // its two segments. Used to let a party read a not-yet-existing document (e.g. "did X already like me") without
+    // telling outsiders whether a pair has swiped or matched. Uids are assumed to hold no regex metacharacters or
+    // underscores (true for Firebase Auth generated uids).
+    function idNamesCaller(id, prefix) {
+      return id.matches(prefix + request.auth.uid + '_.*')
+        || id.matches(prefix + '.*_' + request.auth.uid);
+    }
+
+    // ---- users / lifestyle profiles: minimal, shared with the Identity module ----
+
+    // Privileged fields are never self-written: on create they must be absent or the safe defaults of core/model/User.kt,
+    // on update they must not change. (Granting them needs a trusted writer, e.g. an admin tool, outside these rules.)
+    // Known limit: every signed-in user can read every users/{uid} document, including email, phoneNumber and fcmToken;
+    // splitting that PII into a private document belongs to the Identity module.
+    match /users/{uid} {
+      function safePrivilegedDefaults(data) {
+        return data.get('role', 'user') == 'user'
+          && data.get('verificationStatus', 'unverified') == 'unverified'
+          && data.get('badges', []) == []
+          && data.get('trustScore', 5.0) == 5.0;
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isUser(uid) && safePrivilegedDefaults(request.resource.data);
+      allow update: if isUser(uid)
+        && !changedKeys().hasAny(['role', 'verificationStatus', 'badges', 'trustScore']);
+      allow delete: if isUser(uid);
+    }
+
+    match /lifestyle_profiles/{uid} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isUser(uid);
+    }
+
+    // ---- swipes: swipes/{from}_{to} ----
+
+    match /swipes/{swipeId} {
+      // A missing document is readable only by a party named in its id, so a transaction can check "did X already
+      // like me" while an outsider learns nothing about the pair.
+      allow read: if isSignedIn()
+        && (resource == null
+          ? idNamesCaller(swipeId, '')
+          : (request.auth.uid == resource.data.fromUserId || request.auth.uid == resource.data.toUserId));
+
+      allow create: if isUser(request.resource.data.fromUserId)
+        && request.resource.data.toUserId is string
+        && request.resource.data.toUserId != request.resource.data.fromUserId
+        && swipeId == request.resource.data.fromUserId + '_' + request.resource.data.toUserId
+        && request.resource.data.action in ['like', 'pass', 'super_like'];
+
+      // Undo: only the author, and only while the pair has no match.
+      allow delete: if isUser(resource.data.fromUserId)
+        && !exists(docPath('matches',
+          'match_' + pairId(resource.data.fromUserId, resource.data.toUserId)));
+    }
+
+    // ---- matches: matches/match_{sortedA}_{sortedB} ----
+
+    match /matches/{matchId} {
+      function likedByOther(other) {
+        let ref = docPath('swipes', other + '_' + request.auth.uid);
+        return exists(ref) && get(ref).data.action in ['like', 'super_like'];
+      }
+
+      // The referenced request must be pending now, accepted by the receiver in the same commit.
+      function backedByAcceptedRequest(ids) {
+        let requestId = request.resource.data.get('requestId', '');
+        let ref = docPath('match_requests', requestId);
+        return requestId is string
+          && requestId.size() > 0
+          && get(ref).data.status == 'pending'
+          && getAfter(ref).data.status == 'accepted'
+          && get(ref).data.toUserId == request.auth.uid
+          && get(ref).data.fromUserId in ids;
+      }
+
+      allow read: if isSignedIn()
+        && (resource == null
+          ? idNamesCaller(matchId, 'match_')
+          : request.auth.uid in resource.data.userIds);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userIds is list
+        && request.resource.data.userIds.size() == 2
+        && request.auth.uid in request.resource.data.userIds
+        && request.resource.data.userIds[0] < request.resource.data.userIds[1]
+        && matchId == 'match_' + request.resource.data.userIds[0] + '_' + request.resource.data.userIds[1]
+        && (likedByOther(request.resource.data.userIds[0] == request.auth.uid
+              ? request.resource.data.userIds[1] : request.resource.data.userIds[0])
+          || backedByAcceptedRequest(request.resource.data.userIds));
+
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.userIds;
+    }
+
+    // ---- match requests ----
+
+    match /match_requests/{requestId} {
+      // Request ids are `req_{from}_{to}_{swipeCreatedAt}`; a missing one is readable only when the id names the caller.
+      allow read: if isSignedIn()
+        && (resource == null
+          ? (requestId.matches('req_' + request.auth.uid + '_.*')
+            || requestId.matches('req_.*_' + request.auth.uid + '_[0-9]+'))
+          : (request.auth.uid == resource.data.fromUserId || request.auth.uid == resource.data.toUserId));
+
+      allow create: if isUser(request.resource.data.fromUserId)
+        && request.resource.data.toUserId is string
+        && request.resource.data.toUserId != request.resource.data.fromUserId
+        && request.resource.data.status == 'pending';
+
+      allow update: if isSignedIn()
+        && resource.data.status == 'pending'
+        && changedKeys().hasOnly(['status'])
+        && ((request.auth.uid == resource.data.toUserId
+              && request.resource.data.status in ['accepted', 'declined'])
+          || (request.auth.uid == resource.data.fromUserId
+              && request.resource.data.status == 'cancelled'));
+
+      allow delete: if false;
+    }
+
+    // ---- conversations and messages ----
+
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn()
+        && (resource == null
+          ? idNamesCaller(conversationId, 'conv_')
+          : request.auth.uid in resource.data.participantIds);
+
+      // 1-1 conversation of a match; created in the same commit as (or after) the match.
+      allow create: if isSignedIn()
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() == 2
+        && request.auth.uid in request.resource.data.participantIds
+        && request.resource.data.participantIds[0] < request.resource.data.participantIds[1]
+        && conversationId == 'conv_' + request.resource.data.participantIds[0] + '_' + request.resource.data.participantIds[1]
+        && request.resource.data.isGroup == false
+        && existsAfter(docPath('matches',
+          'match_' + request.resource.data.participantIds[0] + '_' + request.resource.data.participantIds[1]));
+
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participantIds
+        && changedKeys().hasOnly(['lastMessage', 'lastMessageTimestamp'])
+        && request.resource.data.lastMessage is string;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function participants() {
+          return get(docPath('conversations', conversationId)).data.participantIds;
+        }
+
+        allow read: if isSignedIn() && request.auth.uid in participants();
+
+        allow create: if isSignedIn()
+          && request.auth.uid in participants()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.conversationId == conversationId
+          && request.resource.data.isRecalled == false
+          && request.resource.data.content is string;
+
+        // Recall: the sender flips isRecalled and blanks the content, nothing else.
+        allow update: if isSignedIn()
+          && resource.data.senderId == request.auth.uid
+          && resource.data.isRecalled == false
+          && changedKeys().hasOnly(['isRecalled', 'content'])
+          && request.resource.data.isRecalled == true
+          && request.resource.data.content == '';
+
+        allow delete: if false;
+      }
+    }
+
+    // ---- appointments ----
+
+    match /appointments/{appointmentId} {
+      function isParticipant(data) {
+        return request.auth.uid == data.hostUserId || request.auth.uid == data.guestUserId;
+      }
+
+      // Auto ids name no one, so a missing appointment is never readable.
+      allow read: if isSignedIn() && resource != null && isParticipant(resource.data);
+
+      allow create: if isUser(request.resource.data.guestUserId)
+        && request.resource.data.hostUserId is string
+        && request.resource.data.hostUserId != request.resource.data.guestUserId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.scheduledAt is int
+        && request.resource.data.scheduledAt > request.time.toMillis();
+
+      allow update: if isSignedIn()
+        && isParticipant(resource.data)
+        && (
+          // confirm: host only, pending -> confirmed
+          (changedKeys().hasOnly(['status'])
+            && request.auth.uid == resource.data.hostUserId
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'confirmed')
+          // cancel: either participant, pending or confirmed -> cancelled
+          || (changedKeys().hasOnly(['status'])
+            && resource.data.status in ['pending', 'confirmed']
+            && request.resource.data.status == 'cancelled')
+          // complete: either participant, confirmed -> completed with a non-blank note
+          || (changedKeys().hasOnly(['status', 'outcomeNote'])
+            && resource.data.status == 'confirmed'
+            && request.resource.data.status == 'completed'
+            && request.resource.data.outcomeNote is string
+            && request.resource.data.outcomeNote.trim().size() > 0)
+        );
+
+      allow delete: if false;
+    }
+
+    // ---- squads and votes ----
+
+    match /squads/{squadId} {
+      // Auto ids name no one, so a missing squad is never readable.
+      allow read: if isSignedIn() && resource != null && request.auth.uid in resource.data.memberIds;
+
+      allow create: if isUser(request.resource.data.leaderId)
+        && request.resource.data.memberIds is list
+        && request.resource.data.leaderId in request.resource.data.memberIds
+        && request.resource.data.memberIds.size() >= 2
+        && request.resource.data.memberIds.size() <= 4
+        && request.resource.data.memberIds.toSet().size() == request.resource.data.memberIds.size()
+        && request.resource.data.pinnedListingIds.size() == 0;
+
+      // Pin: a member appends exactly one new listing id.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.memberIds
+        && changedKeys().hasOnly(['pinnedListingIds'])
+        && request.resource.data.pinnedListingIds.size() == resource.data.pinnedListingIds.size() + 1
+        && request.resource.data.pinnedListingIds.toSet().hasAll(resource.data.pinnedListingIds.toSet());
+
+      allow delete: if false;
+
+      match /squad_votes/{voterId} {
+        function squad() {
+          return get(docPath('squads', squadId)).data;
+        }
+
+        allow read: if isSignedIn() && request.auth.uid in squad().memberIds;
+
+        // One vote per member: the document id is the voter uid; moving a vote overwrites it.
+        allow create, update: if isUser(voterId)
+          && request.auth.uid in squad().memberIds
+          && request.resource.data.voterId == voterId
+          && request.resource.data.listingId in squad().pinnedListingIds;
+
+        allow delete: if false;
+      }
+    }
+
+    // ---- reviews ----
+
+    match /reviews/{reviewId} {
+      function validRating(value) {
+        return value is int && value >= 1 && value <= 5;
+      }
+
+      allow read: if isSignedIn();
+
+      // One review per reviewer-target pair: the id is `{fromUserId}_{targetUserId}` and reviews are create-only.
+      allow create: if isUser(request.resource.data.fromUserId)
+        && request.resource.data.targetUserId is string
+        && request.resource.data.targetUserId != request.resource.data.fromUserId
+        && reviewId == request.resource.data.fromUserId + '_' + request.resource.data.targetUserId
+        && validRating(request.resource.data.cleanlinessRating)
+        && validRating(request.resource.data.punctualityRating)
+        && validRating(request.resource.data.respectRating)
+        && validRating(request.resource.data.communicationRating)
+        && validRating(request.resource.data.reliabilityRating);
+
+      allow update, delete: if false;
+    }
+
+    // ---- assistant history: ai_chats/{uid}/messages/{id}, owner only ----
+
+    match /ai_chats/{uid}/{document=**} {
+      allow read, write: if isUser(uid);
+    }
+  }
+}

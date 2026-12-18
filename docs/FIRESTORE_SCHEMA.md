@@ -49,3 +49,30 @@ Hai data class nằm trong [`core/model/MatchingModels.kt`](../app/src/main/java
 | `role` | `String` | `user` \| `assistant` |
 | `content` | `String` | Nội dung tin nhắn |
 | `createdAt` | `Long` | Epoch millis |
+
+## Matching trên Firestore: id và trường thực tế
+
+Cài đặt nằm ở [`feature/matching/data/firestore/`](../app/src/main/java/com/homie/app/feature/matching/data/firestore/). Luật truy cập ở [`firestore.rules`](../firestore.rules), chỉ mục ở [`firestore.indexes.json`](../firestore.indexes.json), test luật ở [`firebase/`](../firebase/) (chạy trên emulator, project `demo-homie`). Mọi thời gian là `Long` epoch millis. Id của cặp `{sortedA}_{sortedB}` là hai uid xếp tăng dần theo chuỗi, nối bằng `_`.
+
+| Đường dẫn | Id | Trường chính | Ai tạo / sửa |
+| :--- | :--- | :--- | :--- |
+| `swipes/{from}_{to}` | `{fromUid}_{toUid}` | `id`, `fromUserId`, `toUserId`, `action` (`like`/`pass`/`super_like`), `createdAt` | `from` tạo; chỉ `from` xoá (hoàn tác) và chỉ khi cặp chưa có match; không sửa |
+| `match_requests/{id}` | `req_{from}_{to}_{swipe.createdAt}` (từ lượt vuốt) hoặc id tuỳ ý | `id`, `fromUserId`, `toUserId`, `listingId`, `compatibilityScore`, `message`, `status`, `createdAt` | Người gửi tạo `pending`, chỉ người gửi chuyển `cancelled`, chỉ người nhận chuyển `accepted`/`declined`, đều chỉ khi đang `pending`; không xoá |
+| `matches/match_{sortedA}_{sortedB}` | `match_{sortedA}_{sortedB}` | `id`, `userIds` (2 uid đã sắp xếp), `listingId`, `compatibilityScore`, `createdAt`, `requestId` (nếu từ yêu cầu được chấp nhận) | Thành viên tạo khi bên kia đã `like`/`super_like` mình, hoặc `requestId` trỏ tới yêu cầu `pending` được chuyển `accepted` trong cùng commit; thành viên xoá (unmatch); không sửa |
+| `conversations/conv_{sortedA}_{sortedB}` | `conv_{sortedA}_{sortedB}` | `id`, `participantIds`, `isGroup` (`false`), `squadId`, `title`, `lastMessage`, `lastMessageTimestamp`, `unreadCountByUser` | Tạo cùng commit với match (luật dùng `existsAfter`); người tham gia chỉ sửa `lastMessage`, `lastMessageTimestamp` |
+| `conversations/{id}/messages/{autoId}` | id tự sinh | `id`, `conversationId`, `senderId`, `type` (`text`), `content`, `mediaUrl`, `sharedListingId`, `isRecalled`, `seenBy`, `createdAt` | Người tham gia gửi với `senderId` là chính mình; chỉ người gửi thu hồi (`isRecalled=true`, `content=""`); không xoá |
+| `appointments/{autoId}` | id tự sinh | `id`, `listingId`, `hostUserId`, `guestUserId`, `scheduledAt`, `location`, `note`, `status`, `checkedIn`, `outcomeNote` | Guest tạo `pending` với giờ ở tương lai; host xác nhận; một trong hai huỷ (`pending`/`confirmed`) hoặc hoàn tất (`confirmed`, `outcomeNote` không rỗng) |
+| `squads/{autoId}` | id tự sinh | `id`, `name`, `leaderId`, `memberIds` (2-4, không trùng, gồm trưởng nhóm), `targetBudgetVnd`, `targetDistricts`, `pinnedListingIds`, `status`, `createdAt` | Trưởng nhóm tạo; thành viên ghim thêm đúng 1 tin mỗi lần |
+| `squads/{id}/squad_votes/{voterUid}` | uid người bỏ phiếu | `voterId`, `listingId` (phải đã được ghim), `createdAt` | Chỉ chính thành viên đó ghi; bỏ phiếu lại là ghi đè nên mỗi người một phiếu |
+| `reviews/{fromUserId}_{targetUserId}` | `{fromUserId}_{targetUserId}` | `id`, `fromUserId`, `targetUserId`, 5 trường `*Rating` (số nguyên 1-5), `comment`, `reply`, `createdAt` | Tác giả tạo, không đánh giá chính mình; mỗi cặp người đánh giá - người được đánh giá chỉ một đánh giá (id cố định, chỉ tạo); không sửa, không xoá; điểm trung bình tính khi đọc, `users.trustScore` chưa được ghi |
+| `ai_chats/{uid}/messages/{autoId}` | id tự sinh | `id`, `sessionId` (= uid), `role` (`user`/`assistant`), `content`, `createdAt` | Chỉ chủ sở hữu đọc/ghi; 20 tin gần nhất làm ngữ cảnh cho Gemini |
+
+Ghi chú:
+
+- Khoá `users` và `lifestyle_profiles` chỉ có luật tối thiểu (đã đăng nhập thì đọc, chủ sở hữu ghi); module Identity sẽ siết lại. Collection chưa có luật bị từ chối mặc định.
+- Gợi ý ghép đọc tối đa 200 `users` phía client rồi chấm điểm bằng `CompatibilityCalculator`.
+- Các truy vấn cần chỉ mục composite (khai báo trong `firestore.indexes.json`): `swipes` (`fromUserId`, `createdAt` giảm), `match_requests` (`toUserId` hoặc `fromUserId`, `createdAt` giảm), `matches` (`userIds` array-contains, `createdAt` giảm), `squads` (`memberIds` array-contains, `createdAt` giảm), `reviews` (`targetUserId`, `createdAt` giảm).
+- Giới hạn đã biết: sau khi huỷ ghép (unmatch), người dùng vẫn có thể tạo lại match nếu bên kia từng `like` họ, vì luật chỉ kiểm tra lượt `like` còn tồn tại.
+- Giới hạn đã biết (PII): mọi người dùng đã đăng nhập đọc được mọi tài liệu `users/{uid}`, gồm `email`, `phoneNumber`, `fcmToken`; việc tách PII sang tài liệu riêng chờ module Identity. Luật `users` đã chặn tự ghi `role`, `verificationStatus`, `badges`, `trustScore` (tạo: không có hoặc bằng mặc định của `User`; sửa: không đổi).
+- Giới hạn đã biết (đọc tài liệu chưa tồn tại): `get` một swipe, match, conversation hoặc request chưa tồn tại chỉ được phép khi id chứa uid của người gọi; appointment và squad (id tự sinh) không đọc được khi chưa tồn tại.
+- Giới hạn đã biết (`awaitAck`): một lần ghi không nhận phản hồi từ server trong 4 giây được coi là thành công (ghi offline không bao giờ hoàn tất), nên nếu server từ chối muộn thì thay đổi cục bộ bị hoàn lại mà không báo lỗi.

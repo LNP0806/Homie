@@ -4,6 +4,7 @@ import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.Review
+import com.homie.app.feature.matching.data.ALREADY_REVIEWED_MESSAGE
 import com.homie.app.feature.matching.data.ReviewItem
 import com.homie.app.feature.matching.data.ReviewRatings
 import com.homie.app.feature.matching.data.ReviewRepository
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.round
@@ -44,8 +44,12 @@ class FakeReviewRepository internal constructor(private val clock: () -> Long) :
         if (fromUserId == targetUserId) return AppResult.Error("Bạn không thể tự đánh giá chính mình")
         if (FakeDataset.userById(targetUserId) == null) return AppResult.Error("Không tìm thấy người dùng")
         if (ratings.asList().any { it !in 1..5 }) return AppResult.Error("Mỗi tiêu chí phải từ 1 đến 5 sao")
+        val id = "${fromUserId}_$targetUserId"
+        if (state.value.any { it.fromUserId == fromUserId && it.targetUserId == targetUserId }) {
+            return AppResult.Error(ALREADY_REVIEWED_MESSAGE)
+        }
         val review = Review(
-            id = UUID.randomUUID().toString(),
+            id = id,
             fromUserId = fromUserId,
             targetUserId = targetUserId,
             cleanlinessRating = ratings.cleanliness,
