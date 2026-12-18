@@ -148,13 +148,14 @@ fun HomieApp(
                 )
             }
             composable(HomieRoutes.NOTIFICATIONS) {
-                NotificationsScreen(onBack = navigateBack)
+                NotificationsScreen(onBack = navigateBack, onNavigate = navigateTo)
             }
             composable(HomieRoutes.SETTINGS_PRIVACY) {
                 SettingsPrivacyScreen(
                     isDarkMode = isDarkMode,
                     onToggleDarkMode = onToggleDarkMode,
-                    onBack = navigateBack
+                    onBack = navigateBack,
+                    onNavigate = navigateTo
                 )
             }
 
