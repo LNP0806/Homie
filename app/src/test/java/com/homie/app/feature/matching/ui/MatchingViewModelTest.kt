@@ -4,12 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.session.DemoSessionRepository
 import com.homie.app.feature.matching.data.conversationIdFor
+import com.homie.app.feature.listings.data.fake.FakeListingRepository
+import com.homie.app.feature.matching.data.fake.AiMockEngine
 import com.homie.app.feature.matching.data.fake.FakeAiAssistantRepository
 import com.homie.app.feature.matching.data.fake.FakeChatRepository
 import com.homie.app.feature.matching.data.fake.FakeMatchRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -93,7 +97,7 @@ class MatchingViewModelTest {
 
     @Test
     fun ai_sendAddsQuestionAndDemoReply_thenClear() = runTest {
-        val vm = AiAssistantViewModel(session, FakeAiAssistantRepository(replyDelayMs = 0L) { 1L })
+        val vm = AiAssistantViewModel(session, FakeAiAssistantRepository(null, AiMockEngine({ FakeListingRepository().observeActiveListings().first() }), { 0L }) { 1L }, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         vm.onInputChange("Quận 7 giá phòng bao nhiêu?")
