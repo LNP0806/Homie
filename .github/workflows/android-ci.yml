@@ -28,3 +28,31 @@ jobs:
 
       - name: Run unit tests & build debug APK
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+  firestore-rules-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: firebase/package-lock.json
+
+      - name: Install rules test dependencies
+        working-directory: firebase
+        run: npm ci
+
+      - name: Run Firestore rules tests on the emulator
+        working-directory: firebase
+        run: npm run test:emulator
