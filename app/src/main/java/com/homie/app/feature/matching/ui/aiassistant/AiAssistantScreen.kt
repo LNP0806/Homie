@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -24,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,10 +35,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.model.AiChatMessage
-import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
@@ -87,38 +92,28 @@ fun AiAssistantContent(
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
-            else -> Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                if (state.isDemo) {
-                    Text(
-                        "Chế độ Demo: câu trả lời mẫu, chưa kết nối AI thật.",
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding()
+            ) {
+                if (state.isDemo) DemoBanner()
                 Box(modifier = Modifier.weight(1f)) {
                     if (state.messages.isEmpty() && !state.isTyping) {
-                        EmptyState(message = "Hỏi mình về khu vực, giá phòng hoặc cách làm quen bạn ở ghép nhé!")
+                        AssistantWelcome(onSuggestion = onInputChange)
                     } else {
                         MessageList(state)
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = state.input,
-                        onValueChange = onInputChange,
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Nhập câu hỏi") },
-                        maxLines = 4
-                    )
-                    IconButton(onClick = onSend, enabled = state.canSend) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gửi")
-                    }
-                }
+                ChatInputBar(
+                    value = state.input,
+                    onValueChange = onInputChange,
+                    placeholder = "Nhập câu hỏi",
+                    canSend = state.canSend,
+                    onSend = onSend
+                )
             }
         }
     }
@@ -135,6 +130,67 @@ fun AiAssistantContent(
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Giữ lại") } }
         )
+    }
+}
+
+private val SUGGESTED_QUESTIONS = listOf(
+    "Giá phòng ghép ở Quận 7 khoảng bao nhiêu?",
+    "Làm sao bắt chuyện với bạn ở ghép mới?",
+    "Nên thoả thuận gì trước khi ở chung?"
+)
+
+@Composable
+private fun DemoBanner() {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.tertiaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(
+                "Chế độ Demo: câu trả lời mẫu, chưa kết nối AI thật.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
+    }
+}
+
+/** Empty conversation: say what the assistant is for and offer ready-made questions (tap fills the input). */
+@Composable
+private fun AssistantWelcome(onSuggestion: (String) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Icon(
+                Icons.Default.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.padding(16.dp).size(32.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        Text("Mình có thể giúp gì cho bạn?", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            "Hỏi mình về khu vực, giá phòng hoặc cách làm quen bạn ở ghép nhé!",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        SUGGESTED_QUESTIONS.forEach { question ->
+            SuggestionChip(
+                onClick = { onSuggestion(question) },
+                label = { Text(question) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -155,7 +211,7 @@ private fun MessageList(state: AiAssistantUiState) {
             val isUser = message.role == "user"
             Box(Modifier.fillMaxWidth(), contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = bubbleShape(isUser),
                     color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.widthIn(max = 300.dp)
                 ) {

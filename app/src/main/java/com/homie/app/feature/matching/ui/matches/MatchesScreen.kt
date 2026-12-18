@@ -2,19 +2,32 @@ package com.homie.app.feature.matching.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -29,6 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -80,12 +97,18 @@ fun MatchesContent(
     var unmatchTarget by remember { mutableStateOf<MatchItem?>(null) }
     MatchingScaffold(title = "Nhắn tin", userMessage = state.userMessage, onMessageShown = onMessageShown) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Shortcuts(onNavigate)
             TabRow(selectedTabIndex = state.selectedTab.ordinal) {
                 MatchesTab.entries.forEach { tab ->
+                    val count = when (tab) {
+                        MatchesTab.MATCHED -> state.matches.size
+                        MatchesTab.RECEIVED -> state.received.size
+                        MatchesTab.SENT -> state.sent.size
+                    }
                     Tab(
                         selected = tab == state.selectedTab,
                         onClick = { onSelectTab(tab) },
-                        text = { Text(tab.label) }
+                        text = { Text(if (count > 0 && !state.isLoading) "${tab.label} ($count)" else tab.label) }
                     )
                 }
             }
@@ -101,8 +124,8 @@ fun MatchesContent(
                         modifier = Modifier.weight(1f)
                     ) { item ->
                         if (item.request.status == RequestStatus.PENDING) {
-                            Button(onClick = { onAccept(item.request.id) }) { Text("Chấp nhận") }
                             OutlinedButton(onClick = { onDecline(item.request.id) }) { Text("Từ chối") }
+                            Button(onClick = { onAccept(item.request.id) }) { Text("Chấp nhận") }
                         }
                     }
                     MatchesTab.SENT -> RequestList(
@@ -116,7 +139,6 @@ fun MatchesContent(
                     }
                 }
             }
-            QuickLinks(onNavigate)
         }
     }
     unmatchTarget?.let { target ->
@@ -135,6 +157,7 @@ fun MatchesContent(
     }
 }
 
+/** Compact list: tap a row to chat; the destructive unmatch hides behind the overflow menu. */
 @Composable
 private fun MatchedList(
     items: List<MatchItem>,
@@ -146,23 +169,40 @@ private fun MatchedList(
         EmptyState(message = "Chưa có ai ghép đôi với bạn. Hãy thử Ghép đôi ở tab khám phá!", modifier = modifier)
         return
     }
-    LazyColumn(modifier = modifier, contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(items, key = { it.match.id }) { item ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenChat(item.conversationId) }) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    UserAvatar(item.otherUser.displayName)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.otherUser.displayName, style = MaterialTheme.typography.titleMedium)
-                        Text("Nhấn để mở trò chuyện", style = MaterialTheme.typography.bodySmall)
+            var menuOpen by remember { mutableStateOf(false) }
+            ListItem(
+                modifier = Modifier.clickable { onOpenChat(item.conversationId) },
+                leadingContent = { UserAvatar(item.otherUser.displayName, size = 48) },
+                headlineContent = { Text(item.otherUser.displayName, style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        item.otherUser.schoolOrCompany.ifBlank { "Nhấn để mở trò chuyện" },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ScoreBadge(item.match.compatibilityScore)
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Tuỳ chọn cho ${item.otherUser.displayName}")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Huỷ ghép") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onUnmatch(item)
+                                    }
+                                )
+                            }
+                        }
                     }
-                    ScoreBadge(item.match.compatibilityScore)
-                    TextButton(onClick = { onUnmatch(item) }) { Text("Huỷ ghép") }
                 }
-            }
+            )
         }
     }
 }
@@ -183,35 +223,72 @@ private fun RequestList(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        UserAvatar(item.otherUser.displayName)
-                        Column(modifier = Modifier.weight(1f)) {
+                        UserAvatar(item.otherUser.displayName, size = 48)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.otherUser.displayName, style = MaterialTheme.typography.titleMedium)
-                            Text(statusLabel(item.request.status), style = MaterialTheme.typography.bodySmall)
+                            RequestStatusPill(item.request.status)
                         }
                         ScoreBadge(item.request.compatibilityScore)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions(item) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) { actions(item) }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickLinks(onNavigate: (String) -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun RequestStatusPill(status: String) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (status) {
+        RequestStatus.PENDING -> colors.tertiaryContainer to colors.onTertiaryContainer
+        RequestStatus.ACCEPTED -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.surfaceVariant to colors.onSurfaceVariant
+    }
+    StatusPill(statusLabel(status), container, content)
+}
+
+/** Entry points to the Matching sub-screens that have no bottom-nav tab. */
+@Composable
+private fun Shortcuts(onNavigate: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        AssistChip(onClick = { onNavigate(HomieRoutes.APPOINTMENTS) }, label = { Text("Lịch hẹn xem phòng") })
-        AssistChip(onClick = { onNavigate(HomieRoutes.SQUAD) }, label = { Text("Nhóm ở ghép") })
-        AssistChip(onClick = { onNavigate(HomieRoutes.REVIEWS) }, label = { Text("Đánh giá") })
-        AssistChip(onClick = { onNavigate(HomieRoutes.AI_ASSISTANT) }, label = { Text("Trợ lý AI") })
+        ShortcutTile(Icons.Default.Event, "Lịch hẹn") { onNavigate(HomieRoutes.APPOINTMENTS) }
+        ShortcutTile(Icons.Default.Groups, "Nhóm") { onNavigate(HomieRoutes.SQUAD) }
+        ShortcutTile(Icons.Default.StarOutline, "Đánh giá") { onNavigate(HomieRoutes.REVIEWS) }
+        ShortcutTile(Icons.Default.AutoAwesome, "Trợ lý AI") { onNavigate(HomieRoutes.AI_ASSISTANT) }
     }
 }
 
-private val ListPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
+@Composable
+private fun RowScope.ShortcutTile(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.padding(10.dp).size(24.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+private val ListPadding = PaddingValues(16.dp)
 
 internal fun statusLabel(status: String): String = when (status) {
     RequestStatus.PENDING -> "Đang chờ"

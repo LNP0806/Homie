@@ -18,7 +18,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.Alignment
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
@@ -77,11 +84,21 @@ fun AppointmentsContent(
     onMessageShown: () -> Unit
 ) {
     var completing by remember { mutableStateOf<AppointmentItem?>(null) }
+    val showContent = !state.isLoading && state.errorMessage == null && state.items.isNotEmpty()
     MatchingScaffold(
         title = "Lịch hẹn xem phòng",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack
+        onBack = onBack,
+        floatingActionButton = {
+            if (showContent) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenCreate,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Tạo lịch hẹn") }
+                )
+            }
+        }
     ) { padding ->
         Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
             val error = state.errorMessage
@@ -92,28 +109,14 @@ fun AppointmentsContent(
                     message = "Bạn chưa có lịch hẹn nào",
                     action = EmptyStateAction("Tạo lịch hẹn", onOpenCreate)
                 )
-                else -> Column {
+                else -> {
+                    val (upcoming, past) = state.items.partition { it.appointment.status in UPCOMING_STATUSES }
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FAB_CLEARANCE),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.items, key = { it.appointment.id }) { item ->
-                            AppointmentCard(
-                                item = item,
-                                state = state,
-                                onConfirm = onConfirm,
-                                onCancel = onCancel,
-                                onComplete = { completing = item }
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = onOpenCreate,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Text("Tạo lịch hẹn")
+                        appointmentSection("Sắp tới", upcoming, state, onConfirm, onCancel) { completing = it }
+                        appointmentSection("Đã qua", past, state, onConfirm, onCancel) { completing = it }
                     }
                 }
             }
@@ -138,6 +141,40 @@ fun AppointmentsContent(
     }
 }
 
+private val UPCOMING_STATUSES = setOf(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED)
+
+/** Keeps the last card's actions clear of the extended FAB. */
+private val FAB_CLEARANCE = 88.dp
+
+private fun LazyListScope.appointmentSection(
+    title: String,
+    items: List<AppointmentItem>,
+    state: AppointmentsUiState,
+    onConfirm: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onComplete: (AppointmentItem) -> Unit
+) {
+    if (items.isEmpty()) return
+    item(key = "header_$title") {
+        Text(
+            "$title (${items.size})",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    items(items, key = { it.appointment.id }) { item ->
+        AppointmentCard(
+            item = item,
+            state = state,
+            onConfirm = onConfirm,
+            onCancel = onCancel,
+            onComplete = { onComplete(item) }
+        )
+    }
+}
+
+/** Date block on the left (scan by day), what/where/who in the middle, actions last. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppointmentCard(
@@ -149,22 +186,87 @@ private fun AppointmentCard(
 ) {
     val appointment = item.appointment
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(formatAppointmentDateTime(appointment.scheduledAt), style = MaterialTheme.typography.titleMedium)
-            Text(appointment.location, style = MaterialTheme.typography.bodyMedium)
-            item.otherUser?.let { Text("Cùng với ${it.displayName}", style = MaterialTheme.typography.bodySmall) }
-            Text("Trạng thái: ${statusLabelOf(appointment.status)}", style = MaterialTheme.typography.labelLarge)
-            if (appointment.note.isNotBlank()) Text("Ghi chú: ${appointment.note}", style = MaterialTheme.typography.bodySmall)
-            if (appointment.outcomeNote.isNotBlank()) {
-                Text("Kết quả: ${appointment.outcomeNote}", style = MaterialTheme.typography.bodyMedium)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                DateBlock(appointment.scheduledAt)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatAppointmentTime(appointment.scheduledAt),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        AppointmentStatusPill(appointment.status)
+                    }
+                    Text(appointment.location, style = MaterialTheme.typography.bodyMedium)
+                    item.otherUser?.let { other ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            UserAvatar(other.displayName, size = 24)
+                            Text(
+                                "Cùng với ${other.displayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (appointment.note.isNotBlank()) {
+                        Text(
+                            "Ghi chú: ${appointment.note}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (appointment.outcomeNote.isNotBlank()) {
+                        Text("Kết quả: ${appointment.outcomeNote}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.canConfirm(item)) Button(onClick = { onConfirm(appointment.id) }) { Text("Xác nhận") }
-                if (state.canComplete(item)) Button(onClick = onComplete) { Text("Hoàn tất") }
-                if (state.canCancel(item)) OutlinedButton(onClick = { onCancel(appointment.id) }) { Text("Huỷ lịch") }
+            if (state.canConfirm(item) || state.canComplete(item) || state.canCancel(item)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    if (state.canCancel(item)) TextButton(onClick = { onCancel(appointment.id) }) { Text("Huỷ lịch") }
+                    if (state.canComplete(item)) Button(onClick = onComplete) { Text("Hoàn tất") }
+                    if (state.canConfirm(item)) Button(onClick = { onConfirm(appointment.id) }) { Text("Xác nhận") }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DateBlock(millis: Long) {
+    val date = Date(millis)
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(
+            modifier = Modifier.width(56.dp).padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                SimpleDateFormat("dd", Locale.US).format(date),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                "Th " + SimpleDateFormat("M", Locale.US).format(date),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppointmentStatusPill(status: String) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (status) {
+        AppointmentStatus.PENDING -> colors.tertiaryContainer to colors.onTertiaryContainer
+        AppointmentStatus.CONFIRMED -> colors.secondaryContainer to colors.onSecondaryContainer
+        AppointmentStatus.CANCELLED -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.surfaceVariant to colors.onSurfaceVariant
+    }
+    StatusPill(statusLabelOf(status), container, content)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
