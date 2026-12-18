@@ -182,12 +182,39 @@ service cloud.firestore {
 
         allow read: if isSignedIn() && request.auth.uid in participants();
 
+        // A call-log row ("type" == "call") is written only together with the call reaching its terminal state:
+        // its id is `call_{callId}`, so a second row for the same call would be an update, which is denied.
+        // The row only restates the call document, so it cannot claim another type, outcome or duration than the call has.
+        function validCallLog() {
+          let callId = request.resource.data.get('callId', null);
+          return callId is string
+            && messageId == 'call_' + callId
+            && callLogMatches(getAfter(docPath('calls', callId)).data);
+        }
+
+        function callLogMatches(call) {
+          let status = call.status;
+          let accepted = call.get('answeredAt', null) != null;
+          let outcome = status == 'declined' ? 'declined'
+            : status == 'busy' ? 'busy'
+            : status == 'ended' && accepted ? 'completed' : 'missed';
+          return call.logWritten == true
+            && call.conversationId == conversationId
+            && status in ['declined', 'missed', 'busy', 'ended']
+            && call.endedBy == request.auth.uid
+            && request.resource.data.callType == call.type
+            && request.resource.data.outcome == outcome
+            && request.resource.data.durationSec == call.durationSec
+            && request.resource.data.content.size() <= 40;
+        }
+
         allow create: if isSignedIn()
           && request.auth.uid in participants()
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.conversationId == conversationId
           && request.resource.data.isRecalled == false
-          && request.resource.data.content is string;
+          && request.resource.data.content is string
+          && (request.resource.data.get('type', 'text') != 'call' || validCallLog());
 
         // Recall: the sender flips isRecalled and blanks the content, nothing else.
         allow update: if isSignedIn()
@@ -198,6 +225,114 @@ service cloud.firestore {
           && request.resource.data.content == '';
 
         allow delete: if false;
+      }
+    }
+
+    // ---- 1-1 calls: calls/{callId} and its ICE candidates (signalling only, media is peer to peer) ----
+
+    match /calls/{callId} {
+      // Terminal fields written together with a status change; the writer names itself in endedBy.
+      function terminalKeys() {
+        return ['status', 'endedBy', 'endReason', 'endedAt', 'durationSec', 'logWritten'];
+      }
+
+      // 0 unless the call was accepted; an accepted call cannot claim more seconds than have passed since it was answered.
+      function validDuration() {
+        let seconds = request.resource.data.durationSec;
+        return seconds is int && seconds >= 0
+          && (resource.data.status == 'accepted'
+            ? seconds <= (request.time.toMillis() - resource.data.answeredAt.toMillis()) / 1000 + 3
+            : seconds == 0);
+      }
+
+      function isCaller(data) {
+        return request.auth.uid == data.callerId;
+      }
+
+      function isCallee(data) {
+        return request.auth.uid == data.calleeId;
+      }
+
+      // Both users are the two participants of the 1-1 conversation, still matched and neither blocked the other
+      // (exists() is not subject to the read rules of blocks, so a blocked caller cannot read the block but is refused).
+      function canCall(data) {
+        let conversation = get(docPath('conversations', data.conversationId)).data;
+        return conversation.isGroup == false
+          && conversation.participantIds.size() == 2
+          && conversation.participantIds.hasAll([data.callerId, data.calleeId])
+          && exists(docPath('matches', 'match_' + pairId(data.callerId, data.calleeId)))
+          && !exists(docPath('blocks', data.callerId + '_' + data.calleeId))
+          && !exists(docPath('blocks', data.calleeId + '_' + data.callerId));
+      }
+
+      // Only the two participants read a call; a missing call is never readable.
+      allow read: if isSignedIn() && resource != null
+        && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
+
+      allow create: if isUser(request.resource.data.callerId)
+        && request.resource.data.calleeId is string
+        && request.resource.data.calleeId != request.resource.data.callerId
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.type in ['voice', 'video']
+        && request.resource.data.pairKey == pairId(request.resource.data.callerId, request.resource.data.calleeId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.logWritten == false
+        && canCall(request.resource.data);
+
+      allow update: if isSignedIn() && resource != null && (
+        // caller: cancel or miss a ringing call, end an accepted one
+        (isCaller(resource.data)
+          && changedKeys().hasOnly(terminalKeys())
+          && request.resource.data.endedBy == request.auth.uid
+          && validDuration()
+          && ((resource.data.status == 'ringing' && request.resource.data.status in ['missed', 'cancelled'])
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'ended')))
+        // caller: refresh the offer while ringing, switch the own camera flag during the call
+        || (isCaller(resource.data)
+          && resource.data.status == 'ringing'
+          && changedKeys().hasOnly(['offerSdp']))
+        || (isCaller(resource.data)
+          && resource.data.status in ['ringing', 'accepted']
+          && changedKeys().hasOnly(['callerCameraOn']))
+        // callee: accept with an answer
+        || (isCallee(resource.data)
+          && resource.data.status == 'ringing'
+          && changedKeys().hasOnly(['status', 'answerSdp', 'calleeCameraOn', 'answeredAt'])
+          && request.resource.data.answeredAt == request.time
+          && request.resource.data.status == 'accepted')
+        // callee: decline, busy, or end
+        || (isCallee(resource.data)
+          && changedKeys().hasOnly(terminalKeys())
+          && request.resource.data.endedBy == request.auth.uid
+          && validDuration()
+          && ((resource.data.status == 'ringing' && request.resource.data.status in ['declined', 'busy', 'ended'])
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'ended')))
+        || (isCallee(resource.data)
+          && resource.data.status in ['ringing', 'accepted']
+          && changedKeys().hasOnly(['calleeCameraOn']))
+      );
+
+      allow delete: if false;
+
+      // Candidates are written by their own side only and read by both; a finished call takes no more.
+      match /callerCandidates/{candidateId} {
+        function parentCall() {
+          return get(docPath('calls', callId)).data;
+        }
+
+        allow read: if isSignedIn() && (request.auth.uid == parentCall().callerId || request.auth.uid == parentCall().calleeId);
+        allow create: if isUser(parentCall().callerId) && parentCall().status in ['ringing', 'accepted'];
+        allow update, delete: if false;
+      }
+
+      match /calleeCandidates/{candidateId} {
+        function parentCall() {
+          return get(docPath('calls', callId)).data;
+        }
+
+        allow read: if isSignedIn() && (request.auth.uid == parentCall().callerId || request.auth.uid == parentCall().calleeId);
+        allow create: if isUser(parentCall().calleeId) && parentCall().status in ['ringing', 'accepted'];
+        allow update, delete: if false;
       }
     }
 
@@ -308,6 +443,65 @@ service cloud.firestore {
 
     match /ai_chats/{uid}/{document=**} {
       allow read, write: if isUser(uid);
+    }
+
+    // ---- Identity & Trust: verifications, blocks, notifications ----
+
+    function isAdmin() {
+      return isSignedIn()
+        && get(docPath('users', request.auth.uid)).data.role == 'admin';
+    }
+
+    // Reports of a listing or a user (written by Identity, Listings and the in-call "Báo cáo"). Only the reporter creates
+    // one, as "open"; the reporter reads their own, admins read and moderate all.
+    match /reports/{reportId} {
+      allow read: if isSignedIn()
+        && (isAdmin() || (resource != null && resource.data.reporterId == request.auth.uid));
+      allow create: if isUser(request.resource.data.reporterId)
+        && reportId == request.resource.data.id
+        && request.resource.data.targetType in ['listing', 'user']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() > 0
+        && request.resource.data.targetId != request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 200
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 2000
+        && request.resource.data.status == 'open';
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /verifications/{verificationId} {
+      allow read: if isSignedIn()
+        && (isAdmin() || (resource != null && resource.data.userId == request.auth.uid));
+      allow create: if isUser(request.resource.data.userId)
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /blocks/{blockId} {
+      allow read: if isSignedIn()
+        && (resource == null
+          ? idNamesCaller(blockId, '')
+          : resource.data.blockerId == request.auth.uid);
+      allow create: if isUser(request.resource.data.blockerId)
+        && request.resource.data.blockedUserId is string
+        && request.resource.data.blockedUserId != request.resource.data.blockerId
+        && blockId == request.resource.data.blockerId + '_' + request.resource.data.blockedUserId;
+      allow update: if false;
+      allow delete: if resource != null && isUser(resource.data.blockerId);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if resource != null && isUser(resource.data.userId);
+      allow create: if isSignedIn();
+      allow update: if resource != null
+        && isUser(resource.data.userId)
+        && changedKeys().hasOnly(['isRead']);
+      allow delete: if resource != null && isUser(resource.data.userId);
     }
   }
 }

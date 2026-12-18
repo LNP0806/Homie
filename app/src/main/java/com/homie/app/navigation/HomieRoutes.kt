@@ -35,7 +35,15 @@ object HomieRoutes {
     const val REVIEWS = "matching/reviews"
     const val AI_ASSISTANT = "matching/ai_assistant"
 
-    fun chat(conversationId: String = "demo_chat") = "matching/chat/$conversationId"
+    /** The running or just-ended 1-1 call; the content comes from `CallManager`, so it has no arguments. */
+    const val CALL = "matching/call"
+
+    /** Opens the 1-1 chat with [CHAT_WITH]'s user; the conversation is created on first open. */
+    const val CHAT_WITH = "matching/chat/with/{userId}"
+
+    fun chat(conversationId: String) = "matching/chat/$conversationId"
+
+    fun chatWith(userId: String) = "matching/chat/with/$userId"
 
     // Module 4: Co-living & Admin (24120463 - Nguyễn Hồ Quang Tiến)
     const val AGREEMENT = "coliving/agreement"

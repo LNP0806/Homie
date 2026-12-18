@@ -4,3 +4,8 @@
 # sdk.dir=C\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
 MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
 GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+
+# Debug only: true = use the Firebase emulators on the host (10.0.2.2, project demo-homie) instead of FAKE data.
+USE_FIREBASE_EMULATOR=false
+# Debug emulator mode: sign in this seeded emulator user at start ("email:password", see firebase/seed-calls.mjs).
+EMULATOR_LOGIN=
