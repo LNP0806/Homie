@@ -15,6 +15,8 @@ class DemoSessionRepository(private val mockLogin: Boolean = false) : SessionRep
     )
     override val state: StateFlow<SessionState> = _state.asStateFlow()
 
+    override val requiresSignIn: Boolean get() = mockLogin
+
     override val isMockLogin: Boolean get() = mockLogin
 
     override fun signInAsDemo() {

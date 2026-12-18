@@ -1,5 +1,7 @@
 package com.homie.app.feature.coliving.data
 
+import com.google.firebase.firestore.PropertyName
+
 /**
  * Supplementary data models for Co-living subcollections & templates.
  * Matches docs/FIRESTORE_SCHEMA.md: notes, shopping_items, settlements, chore_logs, templates.
@@ -9,7 +11,7 @@ data class HouseholdNote(
     val householdId: String = "",
     val authorId: String = "",
     val content: String = "",
-    val isPinned: Boolean = false,
+    @get:PropertyName("isPinned") @set:PropertyName("isPinned") var isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -28,7 +30,7 @@ data class ShoppingItem(
     val householdId: String = "",
     val name: String = "",
     val quantity: String = "1",
-    val isChecked: Boolean = false,
+    @get:PropertyName("isChecked") @set:PropertyName("isChecked") var isChecked: Boolean = false,
     val addedByUserId: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

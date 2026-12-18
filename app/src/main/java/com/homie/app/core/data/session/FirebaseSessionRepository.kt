@@ -23,6 +23,8 @@ class FirebaseSessionRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }.stateIn(scope, SharingStarted.Eagerly, auth.currentUser.toSessionState())
 
+    override val requiresSignIn: Boolean get() = true
+
     override fun signOut() = auth.signOut()
 }
 

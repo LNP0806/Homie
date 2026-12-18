@@ -53,7 +53,7 @@ fun LifestyleQuizScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         onUpdate = viewModel::updateProfile,
         onToggleDistrict = viewModel::toggleDistrict,
         onSave = {
-            viewModel.save { onNavigate(HomieRoutes.userCompatibility("demo_linh")) }
+            viewModel.save { onNavigate(HomieRoutes.userCompatibility()) }
         },
         onMessageShown = viewModel::onMessageShown
     )

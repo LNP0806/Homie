@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// Upload paths used by the app: listings/{listingId}/{file}.jpg and reports/{reportId}/{file}.jpg.
+// Objects are keyed by Firestore document id, not by uid, so writes are limited to signed-in users,
+// images only, 10 MB max. Uploaded objects cannot be overwritten or deleted by clients.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function validImage() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /listings/{listingId}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validImage();
+    }
+    match /reports/{reportId}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validImage();
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

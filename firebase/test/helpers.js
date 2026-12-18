@@ -112,3 +112,41 @@ export const reviewDoc = (from, target, extra = {}) => ({
   createdAt: 1,
   ...extra,
 });
+
+export const callDoc = (caller, callee, extra = {}) => ({
+  id: 'c1',
+  callerId: caller,
+  calleeId: callee,
+  conversationId: convId(caller, callee),
+  pairKey: pair(caller, callee),
+  type: 'voice',
+  status: 'ringing',
+  offerSdp: 'v=0 offer',
+  answerSdp: '',
+  callerCameraOn: false,
+  calleeCameraOn: false,
+  answeredAt: null,
+  endedAt: null,
+  endedBy: '',
+  endReason: '',
+  durationSec: 0,
+  logWritten: false,
+  createdAt: 1,
+  ...extra,
+});
+
+export const callLogMessage = (callId, conversationId, sender, extra = {}) => ({
+  id: `call_${callId}`,
+  conversationId,
+  senderId: sender,
+  type: 'call',
+  content: 'Cuộc gọi thoại · 0:00',
+  callId,
+  callType: 'voice',
+  outcome: 'completed',
+  durationSec: 0,
+  isRecalled: false,
+  seenBy: [sender],
+  createdAt: 1,
+  ...extra,
+});

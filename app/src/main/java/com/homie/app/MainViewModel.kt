@@ -27,6 +27,7 @@ class MainViewModel @Inject constructor(
 
     val session: StateFlow<SessionState> = sessionRepository.state
     val isMockLogin: Boolean get() = sessionRepository.isMockLogin
+    val requiresSignIn: Boolean get() = sessionRepository.requiresSignIn
 
     fun signInAsDemo() = sessionRepository.signInAsDemo()
 

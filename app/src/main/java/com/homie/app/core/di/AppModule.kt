@@ -4,7 +4,10 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.storage.FirebaseStorage
+import com.homie.app.BuildConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,6 +22,12 @@ enum class DataSourceMode { FIREBASE, FAKE }
 fun isFirebaseConfigured(context: Context): Boolean =
     FirebaseApp.getApps(context).isNotEmpty()
 
+/** Debug emulator mode makes sure a (demo) FirebaseApp exists before anything asks whether Firebase is configured. */
+private fun firebaseReady(context: Context): Boolean {
+    if (BuildConfig.USE_FIREBASE_EMULATOR) FirebaseEmulator.ensureApp(context)
+    return isFirebaseConfigured(context)
+}
+
 /**
  * Shared Hilt dependency module.
  * Firebase providers return null safely when google-services.json has not been configured yet,
@@ -31,20 +40,51 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDataSourceMode(@ApplicationContext context: Context): DataSourceMode =
-        if (isFirebaseConfigured(context)) DataSourceMode.FIREBASE else DataSourceMode.FAKE
+        resolveDataSourceMode(firebaseReady(context), BuildConfig.USE_FIREBASE_EMULATOR)
 
     @Provides
     @Singleton
     fun provideFirebaseAuth(@ApplicationContext context: Context): FirebaseAuth? =
-        if (isFirebaseConfigured(context)) FirebaseAuth.getInstance() else null
+        if (firebaseReady(context)) {
+            FirebaseAuth.getInstance().also {
+                if (BuildConfig.USE_FIREBASE_EMULATOR) {
+                    it.useEmulator(FirebaseEmulator.HOST, FirebaseEmulator.AUTH_PORT)
+                    signInEmulatorUser(it, BuildConfig.EMULATOR_LOGIN)
+                }
+            }
+        } else {
+            null
+        }
 
     @Provides
     @Singleton
     fun provideFirebaseFirestore(@ApplicationContext context: Context): FirebaseFirestore? =
-        if (isFirebaseConfigured(context)) FirebaseFirestore.getInstance() else null
+        if (firebaseReady(context)) {
+            FirebaseFirestore.getInstance().also {
+                if (BuildConfig.USE_FIREBASE_EMULATOR) {
+                    // Singleton: runs once, before the first read or write (useEmulator must precede any use).
+                    it.firestoreSettings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+                        .build()
+                    it.useEmulator(FirebaseEmulator.HOST, FirebaseEmulator.FIRESTORE_PORT)
+                }
+            }
+        } else {
+            null
+        }
 
     @Provides
     @Singleton
     fun provideFirebaseStorage(@ApplicationContext context: Context): FirebaseStorage? =
-        if (isFirebaseConfigured(context)) FirebaseStorage.getInstance() else null
+        if (firebaseReady(context)) {
+            try {
+                FirebaseStorage.getInstance().also {
+                    if (BuildConfig.USE_FIREBASE_EMULATOR) it.useEmulator(FirebaseEmulator.HOST, FirebaseEmulator.STORAGE_PORT)
+                }
+            } catch (e: IllegalStateException) {
+                null // no Storage bucket configured: image upload reports an error, everything else works
+            }
+        } else {
+            null
+        }
 }
