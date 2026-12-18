@@ -67,5 +67,15 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
+    fun deleteAll() {
+        viewModelScope.launch {
+            when (val res = notificationRepository.deleteAllNotifications(uid)) {
+                is AppResult.Success -> _uiState.update { it.copy(userMessage = "Đã xóa tất cả thông báo") }
+                is AppResult.Error -> _uiState.update { it.copy(userMessage = res.message) }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
     fun onMessageShown() = _uiState.update { it.copy(userMessage = null) }
 }

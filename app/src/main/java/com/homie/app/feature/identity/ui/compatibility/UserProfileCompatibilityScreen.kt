@@ -16,21 +16,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.StarRate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +85,10 @@ fun UserProfileCompatibilityScreen(
         state = state,
         onBack = onBack,
         onRetry = { viewModel.load(userId) },
+        onSendMatchRequest = viewModel::sendMatchRequest,
+        onBlockUser = viewModel::blockTargetUser,
+        onReportUser = viewModel::reportTargetUser,
+        onMessageShown = viewModel::onMessageShown,
         onNavigate = onNavigate
     )
 }
@@ -85,10 +99,19 @@ internal fun UserProfileCompatibilityContent(
     state: UserProfileCompatibilityUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onSendMatchRequest: () -> Unit,
+    onBlockUser: (String) -> Unit,
+    onReportUser: (String, String) -> Unit,
+    onMessageShown: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
+    var showBlockDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+
     IdentityScaffold(
         title = state.targetUser?.displayName ?: "Hồ sơ & Tương thích",
+        userMessage = state.userMessage,
+        onMessageShown = onMessageShown,
         onBack = onBack
     ) { padding ->
         val err = state.errorMessage
@@ -231,6 +254,20 @@ internal fun UserProfileCompatibilityContent(
 
                     CriteriaBreakdownCard(breakdown = breakdown)
 
+                    if (!state.isOwnProfile) {
+                        Button(
+                            onClick = onSendMatchRequest,
+                            enabled = !state.isMatchRequestSent && !state.isSubmittingAction,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null)
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                if (state.isMatchRequestSent) "Đã gửi yêu cầu ghép" else "Gửi yêu cầu ghép"
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -253,9 +290,101 @@ internal fun UserProfileCompatibilityContent(
                             Text("Đánh giá")
                         }
                     }
+
+                    if (!state.isOwnProfile) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showBlockDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Block, contentDescription = null)
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Chặn")
+                            }
+                            OutlinedButton(
+                                onClick = { showReportDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Flag, contentDescription = null)
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Báo cáo")
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showBlockDialog) {
+        var reason by remember { mutableStateOf("Không phù hợp thói quen sinh hoạt") }
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = { Text("Chặn người dùng này?") },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Lý do chặn") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onBlockUser(reason)
+                    showBlockDialog = false
+                }) { Text("Xác nhận chặn") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) { Text("Hủy") }
+            }
+        )
+    }
+
+    if (showReportDialog) {
+        var reason by remember { mutableStateOf("Thông tin không đúng sự thật") }
+        var detail by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("Báo cáo người dùng") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("Lý do") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = detail,
+                        onValueChange = { detail = it },
+                        label = { Text("Mô tả thêm") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        onReportUser(reason, detail)
+                        showReportDialog = false
+                    }
+                ) { Text("Gửi báo cáo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportDialog = false }) { Text("Hủy") }
+            }
+        )
     }
 }
 

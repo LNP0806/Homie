@@ -13,6 +13,7 @@ data class KycVerificationUiState(
     val hasBackIdPhoto: Boolean = false,
     val hasSelfiePhoto: Boolean = false,
     val currentStatus: String = VerificationStatus.UNVERIFIED,
+    val trustScore: Double = 5.0,
     val latestRequest: VerificationRequest? = null,
     val userMessage: String? = null
 )

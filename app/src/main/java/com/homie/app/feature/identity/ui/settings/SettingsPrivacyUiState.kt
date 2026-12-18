@@ -9,5 +9,6 @@ data class SettingsPrivacyUiState(
     val language: String = "vi",
     val notificationPrefs: NotificationPreferences = NotificationPreferences(),
     val blockedUsers: List<BlockedUser> = emptyList(),
+    val exportedDataJson: String? = null,
     val userMessage: String? = null
 )

@@ -12,6 +12,9 @@ data class UserProfileCompatibilityUiState(
     val breakdown: CompatibilityBreakdown? = null,
     val explanationText: String = "",
     val errorMessage: String? = null,
+    val userMessage: String? = null,
+    val isMatchRequestSent: Boolean = false,
+    val isSubmittingAction: Boolean = false,
     /** True when [targetUser] is the signed-in user (no messaging yourself). */
     val isOwnProfile: Boolean = false
 )

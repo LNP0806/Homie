@@ -13,8 +13,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,6 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +69,7 @@ fun NotificationsScreen(
         onMarkAsRead = viewModel::markAsRead,
         onMarkAllAsRead = viewModel::markAllAsRead,
         onDelete = viewModel::delete,
+        onDeleteAll = viewModel::deleteAll,
         onOpenDeepLink = { route -> if (route != null) onNavigate(route) },
         onMessageShown = viewModel::onMessageShown
     )
@@ -75,9 +83,12 @@ internal fun NotificationsContent(
     onMarkAsRead: (String) -> Unit,
     onMarkAllAsRead: () -> Unit,
     onDelete: (String) -> Unit,
+    onDeleteAll: () -> Unit,
     onOpenDeepLink: (String?) -> Unit,
     onMessageShown: () -> Unit
 ) {
+    var showDeleteAllConfirm by remember { mutableStateOf(false) }
+
     IdentityScaffold(
         title = "Trung tâm thông báo",
         userMessage = state.userMessage,
@@ -88,6 +99,11 @@ internal fun NotificationsContent(
                 TextButton(onClick = onMarkAllAsRead) {
                     Icon(Icons.Default.DoneAll, contentDescription = null)
                     Text(" Đọc hết")
+                }
+            }
+            if (state.allNotifications.isNotEmpty()) {
+                IconButton(onClick = { showDeleteAllConfirm = true }) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Xóa tất cả")
                 }
             }
         }
@@ -130,6 +146,26 @@ internal fun NotificationsContent(
                 }
             }
         }
+    }
+
+    if (showDeleteAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllConfirm = false },
+            title = { Text("Xoá tất cả thông báo?") },
+            text = { Text("Thao tác này sẽ xoá toàn bộ danh sách thông báo hiện có.") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        showDeleteAllConfirm = false
+                        onDeleteAll()
+                    }
+                ) { Text("Xoá tất cả") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllConfirm = false }) { Text("Hủy") }
+            }
+        )
     }
 }
 
@@ -178,10 +214,26 @@ private fun NotificationCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = formatRelativeTime(notification.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = "Xóa")
             }
         }
+    }
+}
+
+private fun formatRelativeTime(timestampMs: Long): String {
+    val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
+    val minutes = diffMs / 60_000L
+    return when {
+        minutes < 1 -> "Vừa xong"
+        minutes < 60 -> "$minutes phút trước"
+        minutes < 24 * 60 -> "${minutes / 60} giờ trước"
+        else -> "${minutes / (24 * 60)} ngày trước"
     }
 }

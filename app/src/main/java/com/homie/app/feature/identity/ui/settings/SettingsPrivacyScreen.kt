@@ -1,5 +1,6 @@
 package com.homie.app.feature.identity.ui
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,8 @@ fun SettingsPrivacyScreen(
         onSelectLanguage = viewModel::setLanguage,
         onUnblock = viewModel::unblockUser,
         onChangePassword = viewModel::changePassword,
+        onExportData = viewModel::exportPersonalData,
+        onDismissExport = viewModel::dismissExportDialog,
         onDeleteAccount = {
             viewModel.deleteAccount { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
         },
@@ -80,12 +84,15 @@ internal fun SettingsPrivacyContent(
     onSelectLanguage: (String) -> Unit,
     onUnblock: (String) -> Unit,
     onChangePassword: (String) -> Unit,
+    onExportData: () -> Unit,
+    onDismissExport: () -> Unit,
     onDeleteAccount: () -> Unit,
     onSignOut: () -> Unit,
     onMessageShown: () -> Unit
 ) {
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     IdentityScaffold(
         title = "Cài đặt & Quyền riêng tư",
@@ -200,6 +207,11 @@ internal fun SettingsPrivacyContent(
             }
 
             OutlinedButton(
+                onClick = onExportData,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Xuất dữ liệu cá nhân") }
+
+            OutlinedButton(
                 onClick = { showChangePasswordDialog = true },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Đổi mật khẩu") }
@@ -260,6 +272,35 @@ internal fun SettingsPrivacyContent(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("Hủy") }
+            }
+        )
+    }
+
+    val exportedJson = state.exportedDataJson
+    if (exportedJson != null) {
+        AlertDialog(
+            onDismissRequest = onDismissExport,
+            title = { Text("Dữ liệu cá nhân (JSON)") },
+            text = {
+                Text(
+                    text = exportedJson,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Dữ liệu Homie cá nhân")
+                        putExtra(Intent.EXTRA_TEXT, exportedJson)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Xuất dữ liệu"))
+                    onDismissExport()
+                }) { Text("Chia sẻ / Xuất") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissExport) { Text("Đóng") }
             }
         )
     }

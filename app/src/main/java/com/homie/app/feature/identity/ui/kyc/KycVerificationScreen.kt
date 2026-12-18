@@ -63,6 +63,22 @@ fun KycVerificationScreen(onBack: () -> Unit) {
         }
     }
 
+    val backPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            viewModel.toggleBackPhoto()
+        }
+    }
+
+    val selfiePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            viewModel.toggleSelfiePhoto()
+        }
+    }
+
     KycVerificationContent(
         state = state,
         onBack = onBack,
@@ -70,8 +86,8 @@ fun KycVerificationScreen(onBack: () -> Unit) {
         onIdCardNumberChange = viewModel::onIdCardNumberChange,
         onExtractedNameChange = viewModel::onExtractedNameChange,
         onCaptureFront = { cameraOcrLauncher.launch(null) },
-        onCaptureBack = viewModel::toggleBackPhoto,
-        onCaptureSelfie = viewModel::toggleSelfiePhoto,
+        onCaptureBack = { backPhotoLauncher.launch(null) },
+        onCaptureSelfie = { selfiePhotoLauncher.launch(null) },
         onPickFrontGallery = { galleryOcrLauncher.launch("image/*") },
         onRunOcrSample = viewModel::runOcrSample,
         onSubmit = viewModel::submit,
@@ -124,6 +140,11 @@ internal fun KycVerificationContent(
                         fontWeight = FontWeight.SemiBold
                     )
                     VerificationBadgeChip(status = state.currentStatus)
+                    Text(
+                        text = "Điểm uy tín (Trust Score): ${state.trustScore}/5.0",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     val reason = state.latestRequest?.rejectionReason.orEmpty()
                     if (reason.isNotBlank()) {
                         Text(
