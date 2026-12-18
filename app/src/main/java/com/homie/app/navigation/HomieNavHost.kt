@@ -3,6 +3,7 @@ package com.homie.app.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -17,14 +18,18 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +61,13 @@ import com.homie.app.feature.listings.ui.MapViewScreen
 import com.homie.app.feature.listings.ui.MyAndSavedListingsScreen
 import com.homie.app.feature.listings.ui.ReportAndHistoryScreen
 import com.homie.app.feature.listings.ui.SearchFilterScreen
+import com.homie.app.feature.matching.autopilot.AutopilotHost
+import com.homie.app.feature.matching.autopilot.AutopilotViewModel
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.ScrollDirection
+import com.homie.app.feature.matching.autopilot.ui.AutopilotLayer
+import com.homie.app.feature.matching.autopilot.ui.injectScroll
+import com.homie.app.feature.matching.autopilot.ui.autopilotTouchObserver
 import com.homie.app.feature.matching.ui.AiAssistantScreen
 import com.homie.app.feature.matching.ui.CallHost
 import com.homie.app.feature.matching.ui.CallScreen
@@ -101,14 +113,29 @@ fun HomieApp(
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in HomieRoutes.topLevelTabs
 
+    val autopilot = hiltViewModel<AutopilotViewModel>()
     val navigateTo: (String) -> Unit = { route ->
-        val fromAuth = navController.currentDestination?.route == HomieRoutes.ONBOARDING_AUTH
-        navController.navigate(route) {
-            launchSingleTop = true
-            // Leaving the sign-in screen: back must never return to it while signed in.
-            if (fromAuth && route != HomieRoutes.ONBOARDING_AUTH) {
-                popUpTo(HomieRoutes.ONBOARDING_AUTH) { inclusive = true }
+        // The AI assistant is the floating chat now: every entry that used to push its screen opens the panel instead.
+        if (route == HomieRoutes.AI_ASSISTANT) {
+            autopilot.openPanel()
+        } else {
+            val fromAuth = navController.currentDestination?.route == HomieRoutes.ONBOARDING_AUTH
+            navController.navigate(route) {
+                launchSingleTop = true
+                // Leaving the sign-in screen: back must never return to it while signed in.
+                if (fromAuth && route != HomieRoutes.ONBOARDING_AUTH) {
+                    popUpTo(HomieRoutes.ONBOARDING_AUTH) { inclusive = true }
+                }
             }
+        }
+    }
+    val navigateTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
         }
     }
     // Only SignedIn -> SignedOut resets the stack; SignedOut -> SignedIn is left to the sign-in screen so sign-up can continue to the quiz.
@@ -125,11 +152,33 @@ fun HomieApp(
         wasSignedIn = signedIn
     }
     val navigateBack: () -> Unit = { navController.popBackStack() }
+    // previousBackStackEntry is null at the root: popping it would leave a blank screen, so report "nothing to go back to".
+    val goBack: () -> Boolean = { navController.previousBackStackEntry != null && navController.popBackStack() }
+    val contentView = LocalView.current
+    SideEffect {
+        autopilot.bindHost(object : AutopilotHost {
+            override fun navigate(route: String) {
+                if (route in HomieRoutes.topLevelTabs) navigateTab(route) else navigateTo(route)
+            }
+
+            override fun currentRoute(): String? = navController.currentDestination?.route
+            override fun back(): Boolean = goBack()
+            override fun popTo(route: String): Boolean = navController.popBackStack(route, inclusive = false)
+            override suspend fun scroll(direction: ScrollDirection, onGesture: (Long) -> Unit): Boolean = injectScroll(
+                contentView.rootView.findViewById(android.R.id.content) ?: contentView,
+                direction,
+                topAreaOnly = autopilot.panelOpen.value && !autopilot.collapsed.value,
+                onGesture = onGesture
+            )
+        })
+    }
+
     val openCall: () -> Unit = {
         if (navController.currentDestination?.route != HomieRoutes.CALL) navigateTo(HomieRoutes.CALL)
     }
     LaunchedEffect(Unit) { openCallRequests.collect { openCall() } }
 
+    CompositionLocalProvider(LocalAutopilotCommandBus provides autopilot.bus) {
     Box {
     Scaffold(
         bottomBar = {
@@ -137,19 +186,11 @@ fun HomieApp(
             // A call that runs while another screen is open: tap to return to it.
             if (signedIn && currentRoute != HomieRoutes.CALL) InCallBar(onReturn = openCall)
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(modifier = Modifier.autopilotTouchObserver { autopilot.onUserTouch(it) }) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateTab(tab.route) },
                             icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
                             label = {
                                 Text(
@@ -167,11 +208,12 @@ fun HomieApp(
             }
         }
     ) { innerPadding ->
+        // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
         NavHost(
             navController = navController,
             startDestination = startRoute,
-            // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
-            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+            modifier = Modifier.fillMaxSize().autopilotTouchObserver { autopilot.onUserTouch(it) }
         ) {
             // Module 1: Identity & Trust
             composable(HomieRoutes.ONBOARDING_AUTH) {
@@ -313,7 +355,10 @@ fun HomieApp(
                 AdminManagementScreen(onBack = navigateBack)
             }
         }
+        AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
+        }
     }
     if (signedIn) CallHost(currentRoute = currentRoute, callRoute = HomieRoutes.CALL, openCall = openCall)
+    }
     }
 }
