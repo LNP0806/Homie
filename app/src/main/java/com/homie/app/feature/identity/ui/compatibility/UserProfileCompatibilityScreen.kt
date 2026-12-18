@@ -236,7 +236,8 @@ internal fun UserProfileCompatibilityContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
-                            onClick = { onNavigate(HomieRoutes.chat()) },
+                            onClick = { onNavigate(HomieRoutes.chatWith(user.uid)) },
+                            enabled = !state.isOwnProfile,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)

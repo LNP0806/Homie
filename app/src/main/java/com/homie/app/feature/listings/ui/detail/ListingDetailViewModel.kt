@@ -121,7 +121,8 @@ class ListingDetailViewModel @Inject constructor(
                             similarListings = similarEnriched,
                             anchorName = anchor.name,
                             estimatedMonthlyPerPersonVnd = perPerson,
-                            userMessage = msg
+                            userMessage = msg,
+                            currentUserId = uid
                         )
                     }
                 }.catch { err ->
@@ -165,14 +166,6 @@ class ListingDetailViewModel @Inject constructor(
 
     fun prepareReport() {
         sessionBridge.setReportingListing(listingId)
-    }
-
-    fun chatConversationIdFor(ownerId: String): String {
-        val currentUid = session.currentUserIdOrNull()
-        if (currentUid.isNullOrBlank() || ownerId.isBlank() || currentUid == ownerId) {
-            return "demo_chat"
-        }
-        return "conv_" + listOf(currentUid, ownerId).sorted().joinToString("_")
     }
 
     fun onMessageShown() {

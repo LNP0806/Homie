@@ -9,5 +9,6 @@ data class ListingDetailUiState(
     val anchorName: String = "",
     val estimatedMonthlyPerPersonVnd: Long = 0L,
     val errorMessage: String? = null,
-    val userMessage: String? = null
+    val userMessage: String? = null,
+    val currentUserId: String? = null
 )
