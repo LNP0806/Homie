@@ -1,5 +1,7 @@
 package com.homie.app.core.model
 
+import com.google.firebase.firestore.PropertyName
+
 /**
  * Firestore documents for Co-living, Trust & Admin modules.
  */
@@ -39,7 +41,7 @@ data class SharedExpense(
     val splitType: String = "equal", // equal | ratio | custom
     val sharesByUser: Map<String, Long> = emptyMap(),
     val receiptImageUrl: String? = null,
-    val isSettled: Boolean = false,
+    @get:PropertyName("isSettled") @set:PropertyName("isSettled") var isSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -50,7 +52,7 @@ data class Chore(
     val assignedUserId: String = "",
     val rotationOrder: List<String> = emptyList(),
     val dayOfWeek: Int = 1, // 1 = Monday .. 7 = Sunday
-    val isCompleted: Boolean = false,
+    @get:PropertyName("isCompleted") @set:PropertyName("isCompleted") var isCompleted: Boolean = false,
     val proofImageUrl: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -104,6 +106,6 @@ data class AppNotification(
     val title: String = "",
     val body: String = "",
     val deepLinkRoute: String? = null,
-    val isRead: Boolean = false,
+    @get:PropertyName("isRead") @set:PropertyName("isRead") var isRead: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
