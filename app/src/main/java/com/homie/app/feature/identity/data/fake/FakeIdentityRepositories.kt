@@ -33,6 +33,15 @@ class FakeIdentityProfileRepository @Inject constructor(
         return AppResult.Success(Unit)
     }
 
+    override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> {
+        val trimmed = avatarUrl.trim()
+        if (trimmed.isBlank()) return AppResult.Error("Ảnh đại diện không hợp lệ")
+        val current = store.users.value.firstOrNull { it.uid == uid }
+            ?: return AppResult.Error("Không tìm thấy người dùng")
+        store.upsertUser(current.copy(avatarUrl = trimmed, updatedAt = System.currentTimeMillis()))
+        return AppResult.Success(Unit)
+    }
+
     override suspend fun addPhoto(uid: String, photoUrl: String): AppResult<Unit> {
         val trimmed = photoUrl.trim()
         if (trimmed.isBlank()) return AppResult.Error("URL ảnh không được để trống")
@@ -123,6 +132,25 @@ class FakeIdentityAuthRepository @Inject constructor(
         return AppResult.Success(DEMO_USER_ID)
     }
 
+    override suspend fun signInWithGoogleDemoOrToken(
+        email: String,
+        displayName: String
+    ): AppResult<String> {
+        val existing = store.users.value.firstOrNull { it.uid == DEMO_USER_ID }
+        if (existing != null && email.isNotBlank()) {
+            store.upsertUser(
+                existing.copy(
+                    displayName = displayName.trim().ifBlank { existing.displayName },
+                    email = email.trim(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return AppResult.Success(DEMO_USER_ID)
+    }
+
+    override suspend fun sendEmailVerification(): AppResult<Unit> = AppResult.Success(Unit)
+
     override suspend fun sendPasswordReset(email: String): AppResult<Unit> {
         if (email.isBlank() || !email.contains("@")) {
             return AppResult.Error("Email không hợp lệ")
@@ -189,6 +217,11 @@ class FakeNotificationRepository @Inject constructor(
         store.notifications.update { list -> list.filterNot { it.id == notificationId } }
         return AppResult.Success(Unit)
     }
+
+    override suspend fun deleteAllNotifications(uid: String): AppResult<Unit> {
+        store.notifications.update { list -> list.filterNot { it.userId == uid } }
+        return AppResult.Success(Unit)
+    }
 }
 
 @Singleton
@@ -221,6 +254,17 @@ class FakePrivacyRepository @Inject constructor(
 
     override suspend fun unblockUser(blockId: String): AppResult<Unit> {
         store.blockedUsers.update { list -> list.filterNot { it.id == blockId } }
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun reportUser(
+        reporterId: String,
+        targetUserId: String,
+        reason: String,
+        description: String
+    ): AppResult<Unit> {
+        if (targetUserId == reporterId) return AppResult.Error("Không thể tự báo cáo chính mình")
+        if (reason.isBlank()) return AppResult.Error("Vui lòng chọn hoặc nhập lý do báo cáo")
         return AppResult.Success(Unit)
     }
 }

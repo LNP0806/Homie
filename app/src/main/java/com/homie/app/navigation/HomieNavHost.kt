@@ -225,6 +225,16 @@ fun HomieApp(
                     onNavigate = navigateTo
                 )
             }
+            composable(
+                route = HomieRoutes.CHAT_WITH,
+                arguments = listOf(navArgument("userId") { type = NavType.StringType })
+            ) {
+                ChatScreen(
+                    conversationId = "",
+                    onBack = navigateBack,
+                    onNavigate = navigateTo
+                )
+            }
             composable(HomieRoutes.APPOINTMENTS) {
                 AppointmentsScreen(onBack = navigateBack)
             }

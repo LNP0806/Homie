@@ -50,6 +50,7 @@ class KycVerificationViewModel @Inject constructor(
                     state.copy(
                         isLoading = false,
                         currentStatus = latest?.status ?: user?.verificationStatus ?: VerificationStatus.UNVERIFIED,
+                        trustScore = user?.trustScore ?: 5.0,
                         latestRequest = latest,
                         studentEmail = state.studentEmail.ifBlank { latest?.studentEmail ?: "" },
                         idCardNumber = state.idCardNumber.ifBlank { latest?.idCardNumber ?: "" },
@@ -125,11 +126,16 @@ class KycVerificationViewModel @Inject constructor(
     fun submit() {
         val state = _uiState.value
         if (state.isSubmitting) return
+        val email = state.studentEmail.trim()
+        if (email.isNotBlank() && (!email.contains("@") || (!email.contains(".edu", ignoreCase = true) && !email.contains("student", ignoreCase = true)))) {
+            _uiState.update { it.copy(userMessage = "Email sinh viên cần có đuôi .edu hoặc domain student") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true) }
             val request = VerificationRequest(
                 userId = uid,
-                studentEmail = state.studentEmail.trim(),
+                studentEmail = email,
                 idCardNumber = state.idCardNumber.trim(),
                 extractedFullName = state.extractedFullName.trim(),
                 frontIdImageUrl = if (state.hasFrontIdPhoto) "kyc://$uid/front.jpg" else "",

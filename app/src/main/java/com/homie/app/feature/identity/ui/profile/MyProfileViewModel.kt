@@ -80,6 +80,16 @@ class MyProfileViewModel @Inject constructor(
         }
     }
 
+    fun updateAvatar(avatarUrl: String) {
+        viewModelScope.launch {
+            when (val res = profileRepository.updateAvatar(uid, avatarUrl)) {
+                is AppResult.Success -> _uiState.update { it.copy(userMessage = "Đã cập nhật ảnh đại diện") }
+                is AppResult.Error -> _uiState.update { it.copy(userMessage = res.message) }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
     fun addPhoto(photoUrl: String) {
         viewModelScope.launch {
             when (val res = profileRepository.addPhoto(uid, photoUrl)) {

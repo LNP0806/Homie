@@ -93,4 +93,38 @@ class IdentityRepositoriesTest {
         privacyRepo.unblockUser(blocked.first().id)
         assertTrue(privacyRepo.observeBlockedUsers(DEMO_USER_ID).first().isEmpty())
     }
+
+    @Test
+    fun `updateAvatar, deleteAllNotifications, reportUser and google sign-in work`() = runBlocking {
+        val avatarRes = profileRepo.updateAvatar(DEMO_USER_ID, "https://example.com/avatar.jpg")
+        assertTrue(avatarRes is AppResult.Success)
+        assertEquals("https://example.com/avatar.jpg", profileRepo.observeUser(DEMO_USER_ID).first()?.avatarUrl)
+
+        assertTrue(authRepo.sendEmailVerification() is AppResult.Success)
+        assertTrue(authRepo.signInWithGoogleDemoOrToken("loc@gmail.com", "Quốc Lộc") is AppResult.Success)
+        assertEquals("Quốc Lộc", profileRepo.observeUser(DEMO_USER_ID).first()?.displayName)
+
+        assertTrue(notifRepo.deleteAllNotifications(DEMO_USER_ID) is AppResult.Success)
+        assertTrue(notifRepo.observeNotifications(DEMO_USER_ID).first().isEmpty())
+
+        assertTrue(privacyRepo.reportUser(DEMO_USER_ID, DEMO_USER_ID, "spam", "") is AppResult.Error)
+        assertTrue(privacyRepo.reportUser(DEMO_USER_ID, "demo_linh", "Spam", "Chi tiết") is AppResult.Success)
+    }
+
+    @Test
+    fun `kyc rejects invalid id card number or blank name`() = runBlocking {
+        val shortId = VerificationRequest(
+            userId = DEMO_USER_ID,
+            idCardNumber = "123",
+            extractedFullName = "NGUYEN QUOC LOC"
+        )
+        assertTrue(kycRepo.submitVerification(shortId) is AppResult.Error)
+
+        val blankName = VerificationRequest(
+            userId = DEMO_USER_ID,
+            idCardNumber = "079203001234",
+            extractedFullName = "  "
+        )
+        assertTrue(kycRepo.submitVerification(blankName) is AppResult.Error)
+    }
 }

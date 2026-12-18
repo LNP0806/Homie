@@ -104,6 +104,9 @@ fun OnboardingAuthScreen(onNavigate: (String) -> Unit) {
             }
         },
         onSendPasswordReset = viewModel::sendPasswordReset,
+        onGoogleSignIn = { email, name ->
+            viewModel.signInWithGoogle(email, name) { onNavigate(HomieRoutes.HOME_FEED) }
+        },
         onQuickDemoLogin = {
             viewModel.quickDemoLogin { onNavigate(HomieRoutes.HOME_FEED) }
         },
@@ -122,12 +125,14 @@ internal fun OnboardingAuthContent(
     onPasswordChange: (String) -> Unit,
     onSubmitAuth: () -> Unit,
     onSendPasswordReset: (String) -> Unit,
+    onGoogleSignIn: (String, String) -> Unit,
     onQuickDemoLogin: () -> Unit,
     onGoToQuiz: () -> Unit,
     onMessageShown: () -> Unit
 ) {
     var showForgotDialog by remember { mutableStateOf(false) }
     var showPhoneDialog by remember { mutableStateOf(false) }
+    var showGoogleDialog by remember { mutableStateOf(false) }
 
     IdentityScaffold(
         title = if (state.showIntroPager) "Chào mừng đến Homie" else "Tài khoản Homie",
@@ -159,6 +164,7 @@ internal fun OnboardingAuthContent(
                 onSubmitAuth = onSubmitAuth,
                 onOpenForgotPassword = { showForgotDialog = true },
                 onOpenPhoneLogin = { showPhoneDialog = true },
+                onOpenGoogleSignIn = { showGoogleDialog = true },
                 onQuickDemoLogin = onQuickDemoLogin,
                 onGoToQuiz = onGoToQuiz
             )
@@ -228,6 +234,46 @@ internal fun OnboardingAuthContent(
             },
             dismissButton = {
                 TextButton(onClick = { showPhoneDialog = false }) { Text("Hủy") }
+            }
+        )
+    }
+
+    if (showGoogleDialog) {
+        var googleEmail by remember { mutableStateOf("sinhvien@gmail.com") }
+        var googleName by remember { mutableStateOf("Nguyễn Quốc Lộc") }
+        AlertDialog(
+            onDismissRequest = { showGoogleDialog = false },
+            title = { Text("Đăng nhập bằng Google") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = googleName,
+                        onValueChange = { googleName = it },
+                        label = { Text("Họ và tên") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googleEmail,
+                        onValueChange = { googleEmail = it },
+                        label = { Text("Email Google") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = googleEmail.contains("@"),
+                    onClick = {
+                        showGoogleDialog = false
+                        onGoogleSignIn(googleEmail, googleName)
+                    }
+                ) { Text("Tiếp tục") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGoogleDialog = false }) { Text("Hủy") }
             }
         )
     }
@@ -337,6 +383,7 @@ private fun AuthFormSection(
     onSubmitAuth: () -> Unit,
     onOpenForgotPassword: () -> Unit,
     onOpenPhoneLogin: () -> Unit,
+    onOpenGoogleSignIn: () -> Unit,
     onQuickDemoLogin: () -> Unit,
     onGoToQuiz: () -> Unit
 ) {
@@ -409,6 +456,13 @@ private fun AuthFormSection(
             } else {
                 Text(if (state.authMode == AuthMode.SIGN_IN) "Đăng nhập" else "Tạo tài khoản")
             }
+        }
+
+        OutlinedButton(
+            onClick = onOpenGoogleSignIn,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Đăng nhập bằng Google")
         }
 
         OutlinedButton(
