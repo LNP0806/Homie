@@ -9,6 +9,7 @@ import com.homie.app.core.data.firestoreCall
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.AppNotification
 import com.homie.app.core.model.LifestyleProfile
+import com.homie.app.core.model.Report
 import com.homie.app.core.model.User
 import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
@@ -35,6 +36,17 @@ class FirestoreIdentityProfileRepository(
         val updated = user.copy(updatedAt = System.currentTimeMillis())
         db.collection(FirestoreCollections.USERS).document(updated.uid).set(updated).await()
     }
+
+    override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> =
+        firestoreCall {
+            db.collection(FirestoreCollections.USERS).document(uid)
+                .update(
+                    mapOf(
+                        "avatarUrl" to avatarUrl.trim(),
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                ).await()
+        }
 
     override suspend fun addPhoto(uid: String, photoUrl: String): AppResult<Unit> = firestoreCall {
         val ref = db.collection(FirestoreCollections.USERS).document(uid)
@@ -116,6 +128,19 @@ class FirestoreIdentityAuthRepository(
         uid
     }
 
+    override suspend fun signInWithGoogleDemoOrToken(
+        email: String,
+        displayName: String
+    ): AppResult<String> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Vui lòng chọn hoặc đăng nhập tài khoản Google")
+        current.uid
+    }
+
+    override suspend fun sendEmailVerification(): AppResult<Unit> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
+        current.sendEmailVerification().await()
+    }
+
     override suspend fun sendPasswordReset(email: String): AppResult<Unit> = firestoreCall {
         auth.sendPasswordResetEmail(email.trim()).await()
     }
@@ -153,9 +178,6 @@ class FirestoreKycVerificationRepository(
             createdAt = System.currentTimeMillis()
         )
         db.collection(FirestoreCollections.VERIFICATIONS).document(id).set(saved).await()
-        db.collection(FirestoreCollections.USERS).document(saved.userId)
-            .update("verificationStatus", VerificationStatus.PENDING)
-            .await()
         saved
     }
 }
@@ -191,6 +213,16 @@ class FirestoreNotificationRepository(
     override suspend fun deleteNotification(notificationId: String): AppResult<Unit> = firestoreCall {
         db.collection(FirestoreCollections.NOTIFICATIONS).document(notificationId).delete().await()
     }
+
+    override suspend fun deleteAllNotifications(uid: String): AppResult<Unit> = firestoreCall {
+        val docs = db.collection(FirestoreCollections.NOTIFICATIONS)
+            .whereEqualTo("userId", uid)
+            .get()
+            .await()
+        val batch = db.batch()
+        docs.documents.forEach { batch.delete(it.reference) }
+        batch.commit().await()
+    }
 }
 
 class FirestorePrivacyRepository(
@@ -209,7 +241,7 @@ class FirestorePrivacyRepository(
         targetName: String,
         reason: String
     ): AppResult<Unit> = firestoreCall {
-        val id = UUID.randomUUID().toString()
+        val id = "${uid}_${targetUserId}"
         val block = BlockedUser(
             id = id,
             blockerId = uid,
@@ -222,5 +254,23 @@ class FirestorePrivacyRepository(
 
     override suspend fun unblockUser(blockId: String): AppResult<Unit> = firestoreCall {
         db.collection(FirestoreCollections.BLOCKS).document(blockId).delete().await()
+    }
+
+    override suspend fun reportUser(
+        reporterId: String,
+        targetUserId: String,
+        reason: String,
+        description: String
+    ): AppResult<Unit> = firestoreCall {
+        val id = UUID.randomUUID().toString()
+        val report = Report(
+            id = id,
+            reporterId = reporterId,
+            targetType = "user",
+            targetId = targetUserId,
+            reason = reason.trim(),
+            description = description.trim()
+        )
+        db.collection(FirestoreCollections.REPORTS).document(id).set(report).await()
     }
 }
