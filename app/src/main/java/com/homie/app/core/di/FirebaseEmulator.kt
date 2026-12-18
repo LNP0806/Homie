@@ -14,6 +14,7 @@ internal object FirebaseEmulator {
     const val HOST = "10.0.2.2"
     const val AUTH_PORT = 9099
     const val FIRESTORE_PORT = 8080
+    const val STORAGE_PORT = 9199
     const val PROJECT_ID = "demo-homie"
 
     /** Initialises a demo FirebaseApp when the build has no google-services.json; idempotent. */
@@ -24,6 +25,7 @@ internal object FirebaseEmulator {
             .setProjectId(PROJECT_ID)
             .setApplicationId("1:1:android:demo")
             .setApiKey("demo-api-key")
+            .setStorageBucket("$PROJECT_ID.appspot.com")
             .build()
         FirebaseApp.initializeApp(context, options)
     }
