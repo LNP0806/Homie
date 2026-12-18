@@ -1,5 +1,6 @@
 package com.homie.app.navigation
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -120,7 +121,8 @@ fun HomieApp(
         NavHost(
             navController = navController,
             startDestination = HomieRoutes.HOME_FEED,
-            modifier = Modifier.padding(innerPadding)
+            // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             // Module 1: Identity & Trust
             composable(HomieRoutes.ONBOARDING_AUTH) {
