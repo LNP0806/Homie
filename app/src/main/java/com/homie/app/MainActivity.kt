@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
 
             val session by mainViewModel.session.collectAsStateWithLifecycle()
             val mockLogin = mainViewModel.isMockLogin
+            val requiresSignIn = mainViewModel.requiresSignIn
 
             HomieTheme(darkTheme = isDarkMode) {
                 if (mockLogin && session is SessionState.SignedOut) {
@@ -73,7 +74,9 @@ class MainActivity : ComponentActivity() {
                         HomieApp(
                             isDarkMode = isDarkMode,
                             onToggleDarkMode = mainViewModel::setDarkMode,
-                            onSignOut = if (mockLogin) mainViewModel::signOut else null,
+                            onSignOut = if (requiresSignIn) mainViewModel::signOut else null,
+                            // Real Firebase: signed-out users start at (and return to) the sign-in screen.
+                            signedIn = !requiresSignIn || session is SessionState.SignedIn,
                             openCallRequests = openCallRequests
                         )
                     }

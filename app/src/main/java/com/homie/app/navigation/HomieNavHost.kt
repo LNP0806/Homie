@@ -19,9 +19,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.navigation.NavGraph
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -77,23 +81,48 @@ private val bottomTabs = listOf(
     BottomNavTab(HomieRoutes.MY_PROFILE, "Hồ sơ", Icons.Default.PersonOutline)
 )
 
+/** Route the nav graph starts at: the app when someone is signed in, the sign-in screen otherwise. */
+internal fun startRouteFor(signedIn: Boolean): String =
+    if (signedIn) HomieRoutes.HOME_FEED else HomieRoutes.ONBOARDING_AUTH
+
 @Composable
 fun HomieApp(
     isDarkMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
     onSignOut: (() -> Unit)? = null,
+    /** False only when a real sign-in is required and nobody is signed in: start at, and return to, the sign-in screen. */
+    signedIn: Boolean = true,
     /** Emits when the ongoing-call notification is tapped, to bring the call screen back. */
     openCallRequests: Flow<Unit> = emptyFlow()
 ) {
     val navController = rememberNavController()
+    val startRoute = remember { startRouteFor(signedIn) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in HomieRoutes.topLevelTabs
 
     val navigateTo: (String) -> Unit = { route ->
+        val fromAuth = navController.currentDestination?.route == HomieRoutes.ONBOARDING_AUTH
         navController.navigate(route) {
             launchSingleTop = true
+            // Leaving the sign-in screen: back must never return to it while signed in.
+            if (fromAuth && route != HomieRoutes.ONBOARDING_AUTH) {
+                popUpTo(HomieRoutes.ONBOARDING_AUTH) { inclusive = true }
+            }
         }
+    }
+    // Only SignedIn -> SignedOut resets the stack; SignedOut -> SignedIn is left to the sign-in screen so sign-up can continue to the quiz.
+    var wasSignedIn by remember { mutableStateOf(signedIn) }
+    LaunchedEffect(signedIn) {
+        if (wasSignedIn && !signedIn) {
+            // Pop to the bottom-most screen, inclusive: popUpTo(0) would also pop the graph and finish the activity.
+            val bottom = navController.currentBackStack.value.firstOrNull { it.destination !is NavGraph }
+            navController.navigate(HomieRoutes.ONBOARDING_AUTH) {
+                if (bottom != null) popUpTo(bottom.destination.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        wasSignedIn = signedIn
     }
     val navigateBack: () -> Unit = { navController.popBackStack() }
     val openCall: () -> Unit = {
@@ -106,7 +135,7 @@ fun HomieApp(
         bottomBar = {
             Column {
             // A call that runs while another screen is open: tap to return to it.
-            if (currentRoute != HomieRoutes.CALL) InCallBar(onReturn = openCall)
+            if (signedIn && currentRoute != HomieRoutes.CALL) InCallBar(onReturn = openCall)
             if (showBottomBar) {
                 NavigationBar {
                     bottomTabs.forEach { tab ->
@@ -140,7 +169,7 @@ fun HomieApp(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = HomieRoutes.HOME_FEED,
+            startDestination = startRoute,
             // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
@@ -285,6 +314,6 @@ fun HomieApp(
             }
         }
     }
-    CallHost(currentRoute = currentRoute, callRoute = HomieRoutes.CALL, openCall = openCall)
+    if (signedIn) CallHost(currentRoute = currentRoute, callRoute = HomieRoutes.CALL, openCall = openCall)
     }
 }
