@@ -76,5 +76,15 @@ object AppModule {
     @Provides
     @Singleton
     fun provideFirebaseStorage(@ApplicationContext context: Context): FirebaseStorage? =
-        if (firebaseReady(context)) FirebaseStorage.getInstance() else null
+        if (firebaseReady(context)) {
+            try {
+                FirebaseStorage.getInstance().also {
+                    if (BuildConfig.USE_FIREBASE_EMULATOR) it.useEmulator(FirebaseEmulator.HOST, FirebaseEmulator.STORAGE_PORT)
+                }
+            } catch (e: IllegalStateException) {
+                null // no Storage bucket configured: image upload reports an error, everything else works
+            }
+        } else {
+            null
+        }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.session.SessionRepository
+import com.homie.app.core.di.DataSourceMode
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.domain.CompatibilityCalculator
@@ -28,7 +29,8 @@ class UserProfileCompatibilityViewModel @Inject constructor(
     private val lifestyleRepository: LifestyleProfileRepository,
     private val matchRepository: MatchRepository,
     private val privacyRepository: PrivacyRepository,
-    private val sessionRepository: SessionRepository
+    private val sessionRepository: SessionRepository,
+    private val dataSourceMode: DataSourceMode
 ) : ViewModel() {
 
     private val myUid: String
@@ -38,7 +40,7 @@ class UserProfileCompatibilityViewModel @Inject constructor(
     val uiState: StateFlow<UserProfileCompatibilityUiState> = _uiState.asStateFlow()
 
     fun load(userId: String) {
-        val resolvedId = if (userId.isBlank() || userId == "demo_user") "demo_linh" else userId
+        val resolvedId = resolveCompatibilityTarget(userId, myUid, dataSourceMode)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             combine(
@@ -163,6 +165,19 @@ class UserProfileCompatibilityViewModel @Inject constructor(
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 }
+
+/**
+ * The placeholder target ("demo_user" or blank) means "no specific person": in FAKE mode it is the demo partner,
+ * with real data it is the signed-in user's own lifestyle result (never a demo id that has no document).
+ */
+internal fun resolveCompatibilityTarget(userId: String, myUid: String, mode: DataSourceMode): String =
+    if (userId.isNotBlank() && userId != "demo_user") {
+        userId
+    } else if (mode == DataSourceMode.FIREBASE) {
+        myUid
+    } else {
+        "demo_linh"
+    }
 
 fun criterionLabel(key: String): String = when (key) {
     "sleep" -> "Giờ giấc ngủ"

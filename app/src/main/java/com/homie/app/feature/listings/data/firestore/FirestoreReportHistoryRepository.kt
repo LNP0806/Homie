@@ -77,9 +77,16 @@ class FirestoreReportHistoryRepository(
 
         val doc = ref.document()
         val uploadedUrls = mutableListOf<String>()
-        val storageRef = storage?.reference
+        // Storage is touched only when a local file must be uploaded, so reporting without evidence never needs a bucket.
+        val storageRef by lazy {
+            try {
+                checkNotNull(storage) { "storage unavailable" }.reference
+            } catch (e: IllegalStateException) {
+                throw IllegalStateException("Chưa thể tải ảnh lên: dịch vụ lưu trữ ảnh chưa sẵn sàng", e)
+            }
+        }
         evidenceUris.take(5).forEachIndexed { idx, rawUri ->
-            if (rawUri.startsWith("http://") || rawUri.startsWith("https://") || storageRef == null) {
+            if (rawUri.startsWith("http://") || rawUri.startsWith("https://")) {
                 uploadedUrls += rawUri
             } else {
                 val fileRef = storageRef.child("reports/${doc.id}/${idx}_${UUID.randomUUID()}.jpg")
