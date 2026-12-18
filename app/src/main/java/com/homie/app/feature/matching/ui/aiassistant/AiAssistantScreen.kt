@@ -1,5 +1,12 @@
 package com.homie.app.feature.matching.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +20,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,11 +37,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -45,6 +55,8 @@ import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
+import com.homie.app.feature.matching.data.AiReplySource
+import kotlinx.coroutines.delay
 
 @Composable
 fun AiAssistantScreen(onBack: () -> Unit) {
@@ -57,7 +69,8 @@ fun AiAssistantScreen(onBack: () -> Unit) {
         onSend = viewModel::send,
         onClear = viewModel::clearHistory,
         onRetry = viewModel::retry,
-        onMessageShown = viewModel::onMessageShown
+        onMessageShown = viewModel::onMessageShown,
+        onRevealFinished = viewModel::onRevealFinished
     )
 }
 
@@ -69,7 +82,8 @@ fun AiAssistantContent(
     onSend: () -> Unit,
     onClear: () -> Unit,
     onRetry: () -> Unit,
-    onMessageShown: () -> Unit
+    onMessageShown: () -> Unit,
+    onRevealFinished: (String) -> Unit = {}
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     MatchingScaffold(
@@ -78,7 +92,7 @@ fun AiAssistantContent(
         onMessageShown = onMessageShown,
         onBack = onBack,
         actions = {
-            IconButton(onClick = { confirmClear = true }, enabled = state.messages.isNotEmpty()) {
+            IconButton(onClick = { confirmClear = true }, enabled = state.messages.isNotEmpty() && !state.isTyping) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = "Xoá lịch sử")
             }
         }
@@ -88,19 +102,11 @@ fun AiAssistantContent(
             state.isLoading -> LoadingState(Modifier.padding(padding))
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
             else -> Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                if (state.isDemo) {
-                    Text(
-                        "Chế độ Demo: câu trả lời mẫu, chưa kết nối AI thật.",
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 Box(modifier = Modifier.weight(1f)) {
                     if (state.messages.isEmpty() && !state.isTyping) {
                         EmptyState(message = "Hỏi mình về khu vực, giá phòng hoặc cách làm quen bạn ở ghép nhé!")
                     } else {
-                        MessageList(state)
+                        MessageList(state, onRevealFinished)
                     }
                 }
                 Row(
@@ -139,7 +145,7 @@ fun AiAssistantContent(
 }
 
 @Composable
-private fun MessageList(state: AiAssistantUiState) {
+private fun MessageList(state: AiAssistantUiState, onRevealFinished: (String) -> Unit) {
     val listState = rememberLazyListState()
     val count = state.messages.size + if (state.isTyping) 1 else 0
     LaunchedEffect(count) {
@@ -160,22 +166,93 @@ private fun MessageList(state: AiAssistantUiState) {
                     modifier = Modifier.widthIn(max = 300.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!isUser && state.isDemo) AssistChip(onClick = {}, label = { Text("Demo") })
-                        Text(message.content, style = MaterialTheme.typography.bodyMedium)
+                        if (!isUser) {
+                            sourceLabel(state.replySources[message.id])?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (!isUser && message.id == state.revealingId) {
+                            RevealedText(message.content) { onRevealFinished(message.id) }
+                        } else {
+                            Text(message.content, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
         }
         if (state.isTyping) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text("Trợ lý đang soạn câu trả lời...", style = MaterialTheme.typography.bodySmall)
-                }
+                TypingIndicator()
             }
         }
     }
 }
+
+/** Label under an assistant bubble; null (no label) when the source is unknown. */
+private fun sourceLabel(source: AiReplySource?): String? = when (source) {
+    AiReplySource.GEMINI -> "Gemini"
+    AiReplySource.MOCK -> "Ngoại tuyến · câu trả lời mẫu"
+    null -> null
+}
+
+/** Three dots that pulse in turn while the assistant is answering. */
+@Composable
+private fun TypingIndicator() {
+    val transition = rememberInfiniteTransition(label = "typing")
+    Row(
+        modifier = Modifier.semantics { contentDescription = "Homie đang trả lời" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        repeat(3) { index ->
+            val alpha by transition.animateFloat(
+                initialValue = 0.2f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 600),
+                    repeatMode = RepeatMode.Reverse,
+                    initialStartOffset = StartOffset(index * 200)
+                ),
+                label = "dot$index"
+            )
+            Box(
+                Modifier.size(8.dp).alpha(alpha)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
+            )
+        }
+        Text(
+            "Homie đang trả lời",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+    }
+}
+
+/** Shows [text] word by word; total time grows with length and is capped at [MAX_REVEAL_MS]. */
+@Composable
+private fun RevealedText(text: String, onFinished: () -> Unit) {
+    val words = remember(text) { text.split(' ') }
+    var shown by remember(text) { mutableIntStateOf(0) }
+    LaunchedEffect(text) {
+        val perWord = (text.length * 12L).coerceIn(300L, MAX_REVEAL_MS) / words.size.coerceAtLeast(1)
+        while (shown < words.size) {
+            shown++
+            delay(perWord)
+        }
+        onFinished()
+    }
+    Text(
+        words.take(shown.coerceAtLeast(1)).joinToString(" "),
+        style = MaterialTheme.typography.bodyMedium
+    )
+}
+
+private const val MAX_REVEAL_MS = 2_000L
 
 private fun previewMessages() = listOf(
     AiChatMessage(id = "1", role = "user", content = "Quận 7 giá phòng bao nhiêu?"),
