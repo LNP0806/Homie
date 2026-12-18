@@ -37,13 +37,17 @@ data class ChatMessage(
     val id: String = "",
     val conversationId: String = "",
     val senderId: String = "",
-    val type: String = "text", // text | image | location | listing_card
+    val type: String = "text", // text | image | location | listing_card | call
     val content: String = "",
     val mediaUrl: String? = null,
     val sharedListingId: String? = null,
     val isRecalled: Boolean = false,
     val seenBy: List<String> = emptyList(),
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** type == "call" only: voice | video, completed | missed | declined | busy, and the connected seconds. */
+    val callType: String? = null,
+    val callOutcome: String? = null,
+    val callDurationSec: Int = 0
 )
 
 data class Squad(

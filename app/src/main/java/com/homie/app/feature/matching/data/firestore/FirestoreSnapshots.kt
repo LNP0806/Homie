@@ -22,7 +22,10 @@ internal fun DocumentSnapshot.toChatMessage(): ChatMessage? =
             sharedListingId = getString("sharedListingId"),
             isRecalled = getBoolean("isRecalled") ?: false,
             seenBy = (get("seenBy") as? List<*>)?.filterIsInstance<String>().orEmpty(),
-            createdAt = getLong("createdAt") ?: 0L
+            createdAt = getLong("createdAt") ?: 0L,
+            callType = getString("callType"),
+            callOutcome = getString("outcome"),
+            callDurationSec = getLong("durationSec")?.toInt() ?: 0
         )
     }
 
