@@ -1,0 +1,343 @@
+package com.homie.app.feature.matching.autopilot
+
+import com.homie.app.navigation.HomieRoutes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the controller needs from the app shell; bound by the navigation host. */
+interface AutopilotHost {
+    /** Opens [route] (a tab is selected like a tap in the navigation bar). */
+    fun navigate(route: String)
+    fun currentRoute(): String?
+
+    /** Like the system Back; false when there is nothing to go back to. */
+    fun back(): Boolean
+
+    /** Pops back to [route] (not inclusive of anything above it being kept); false when it is not on the back stack. */
+    fun popTo(route: String): Boolean
+
+    /**
+     * Scrolls the current screen by about one screen height; false when it could not be done. [onGesture] receives the
+     * down time of the injected touch before it is dispatched, so the touch observer can tell it from the user's.
+     */
+    suspend fun scroll(direction: ScrollDirection, onGesture: (downTimeMs: Long) -> Unit): Boolean
+}
+
+/**
+ * Single-flight conversation: plans a typed message, then runs its steps at once, one at a time with a gap, each
+ * step appended to [entries] as a line. Card actions go through [bus] to the Ghép đôi screen's own view model.
+ */
+class AutopilotController(
+    private val planner: AutopilotPlanner,
+    private val scope: CoroutineScope,
+    private val host: AutopilotHost,
+    private val bus: AutopilotCommandBus,
+    private val stepGapMs: Long = STEP_GAP_MS,
+    private val undoWindowMs: Long = UNDO_WINDOW_MS
+) {
+    private val _entries = MutableStateFlow<List<ChatEntry>>(emptyList())
+    val entries: StateFlow<List<ChatEntry>> = _entries.asStateFlow()
+
+    private val _run = MutableStateFlow<AutopilotRun>(AutopilotRun.Idle)
+    val run: StateFlow<AutopilotRun> = _run.asStateFlow()
+
+    private val _mood = MutableStateFlow(RobotMood.IDLE)
+    val mood: StateFlow<RobotMood> = _mood.asStateFlow()
+
+    private class UndoToken(val entryId: Long, val name: String, val topCard: String?)
+
+    private var job: Job? = null
+    private var moodJob: Job? = null
+    private var undoTimer: Job? = null
+    private var undoToken: UndoToken? = null
+    private var pending: List<AutopilotAction> = emptyList()
+    private var pauseRequested = false
+    private var nextId = 0L
+
+    /** Down time of the gesture the assistant injected itself; a touch with this time is not the user's. */
+    @Volatile
+    private var injectedDownTime: Long? = null
+
+    /** Bumped by every send and cancel so a plan that arrives after a cancel is discarded. */
+    private var generation = 0
+
+    /** Plans and runs [text]. Ignored when blank or while another message is being planned or run. */
+    fun send(text: String) {
+        val command = text.trim()
+        if (command.isEmpty() || _run.value.isBusy) return
+        pauseRequested = false
+        val mine = ++generation
+        add { ChatEntry.User(it, command) }
+        _run.value = AutopilotRun.Planning(command)
+        setMood(RobotMood.WORKING)
+        job = scope.launch {
+            val result = try {
+                planner.plan(command)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PlanResult.Failed
+            }
+            if (mine != generation) return@launch
+            when (result) {
+                is PlanResult.Planned -> onPlanned(result.steps)
+                PlanResult.NotUnderstood ->
+                    reply(NOT_UNDERSTOOD, AutopilotCatalog.exampleCommands.map { ChatChip(it) }, RobotMood.ERROR)
+                PlanResult.NoAi -> reply(NO_AI, mood = RobotMood.ERROR)
+                PlanResult.Quota -> reply(QUOTA, mood = RobotMood.ERROR)
+                PlanResult.Failed -> reply(AI_ERROR, listOf(ChatChip("Thử lại", command)), RobotMood.ERROR)
+            }
+        }
+    }
+
+    /** "Hủy" while planning: nothing runs and a late plan is discarded. */
+    fun cancel() {
+        if (_run.value is AutopilotRun.Planning) {
+            generation++
+            job?.cancel()
+            _run.value = AutopilotRun.Idle
+            setMood(RobotMood.IDLE)
+        }
+    }
+
+    /**
+     * "Dừng" / "Dừng hẳn": the remaining steps never run. The readiness wait is cancelled at once; a card action
+     * already sent finishes, then the stop line is added and input is enabled again (state [AutopilotRun.Stopping]).
+     */
+    fun stop() {
+        val done: Int
+        val total: Int
+        when (val r = _run.value) {
+            is AutopilotRun.Running -> { done = r.step + 1; total = r.total }
+            is AutopilotRun.Paused -> { done = r.next; total = r.total }
+            is AutopilotRun.Planning -> { cancel(); return }
+            is AutopilotRun.Stopping, AutopilotRun.Idle -> return
+        }
+        val running = job
+        running?.cancel()
+        pauseRequested = false
+        _run.value = AutopilotRun.Stopping(done, total)
+        scope.launch {
+            running?.join()
+            add { ChatEntry.Status(it, "Đã dừng ở bước $done/$total") }
+            _run.value = AutopilotRun.Idle
+            setMood(RobotMood.IDLE)
+        }
+    }
+
+    /** "Tiếp tục" after a pause. */
+    fun resume() {
+        val r = _run.value as? AutopilotRun.Paused ?: return
+        pauseRequested = false
+        val steps = pending
+        job = scope.launch { execute(steps, r.next) }
+    }
+
+    /** A touch on the app outside the panel: pauses before the next step, only while steps run. */
+    fun onUserTouch(uptimeMillis: Long = -1L) {
+        if (_run.value is AutopilotRun.Running && uptimeMillis != injectedDownTime) pauseRequested = true
+    }
+
+    /** "Hoàn tác" on the latest card line, within the undo window. */
+    fun undo(entryId: Long) {
+        if (_run.value.isBusy) return
+        val token = undoToken?.takeIf { it.entryId == entryId } ?: return
+        if (bus.topCardId() != token.topCard) {
+            clearUndo()
+            return
+        }
+        clearUndo()
+        scope.launch {
+            when (val outcome = bus.send(ExplorerKind.UNDO)) {
+                is ExplorerOutcome.Done ->
+                    updateEntry(entryId) { (it as ChatEntry.Step).copy(text = "↶ Đã hoàn tác: ${token.name}") }
+                else -> add { ChatEntry.Assistant(it, failureText(outcome)) }
+            }
+        }
+    }
+
+    private suspend fun onPlanned(steps: List<AutopilotAction>) {
+        if (steps.all { it is AutopilotAction.Answer }) {
+            reply(steps.joinToString("\n") { (it as AutopilotAction.Answer).text }, mood = RobotMood.DONE)
+        } else {
+            execute(steps, 0)
+        }
+    }
+
+    private suspend fun execute(steps: List<AutopilotAction>, from: Int) {
+        val total = steps.size
+        for (i in from until total) {
+            if (pauseRequested) {
+                pending = steps
+                _run.value = AutopilotRun.Paused(i, total)
+                return
+            }
+            _run.value = AutopilotRun.Running(i, total)
+            val failure = runStep(steps[i])
+            currentCoroutineContext().ensureActive()
+            if (failure != null) {
+                add { ChatEntry.Status(it, "Đã dừng ở bước ${i + 1}/$total: $failure", isError = true) }
+                _run.value = AutopilotRun.Idle
+                flashMood(RobotMood.ERROR)
+                return
+            }
+            if (i < total - 1) delay(stepGapMs)
+        }
+        pauseRequested = false
+        _run.value = AutopilotRun.Idle
+        flashMood(RobotMood.DONE)
+    }
+
+    /** Runs one step, appending its line; returns the failure reason, or null on success. */
+    private suspend fun runStep(step: AutopilotAction): String? {
+        when (step) {
+            is AutopilotAction.Navigate -> {
+                if (step.screenId == "ai_assistant") {
+                    add { ChatEntry.Step(it, "✓ Đang mở trò chuyện") }
+                } else {
+                    host.navigate(step.route)
+                    add { ChatEntry.Step(it, "✓ Mở ${step.label}") }
+                }
+            }
+            is AutopilotAction.Answer -> add { ChatEntry.Assistant(it, step.text) }
+            is AutopilotAction.Rejected -> {
+                add { ChatEntry.Step(it, "Bước không hợp lệ") }
+                return step.reason
+            }
+            AutopilotAction.Back -> {
+                if (!host.back()) return NO_BACK
+                add { ChatEntry.Step(it, "✓ Quay lại") }
+            }
+            is AutopilotAction.Scroll -> {
+                // a started gesture must end with its UP event, so it is not cancellable
+                val scrolled = withContext(NonCancellable) { host.scroll(step.direction) { injectedDownTime = it } }
+                if (!scrolled) return CANNOT_SCROLL
+                add { ChatEntry.Step(it, if (step.direction == ScrollDirection.DOWN) "✓ Cuộn xuống" else "✓ Cuộn lên") }
+            }
+            is AutopilotAction.ExplorerAct -> {
+                if (host.currentRoute() != HomieRoutes.MATCH_EXPLORER) {
+                    host.navigate(HomieRoutes.MATCH_EXPLORER)
+                    // the tab's saved state may restore a sub-screen (e.g. a profile) on top of Ghép đôi
+                    if (host.currentRoute() != HomieRoutes.MATCH_EXPLORER) host.popTo(HomieRoutes.MATCH_EXPLORER)
+                }
+                val handler = bus.awaitHandler() ?: return NOT_READY
+                // only the actual card command and its line are non-cancellable, so Dừng never leaves a half-recorded step
+                val failure = withContext(NonCancellable) {
+                    val outcome = handler.handle(step.kind)
+                    if (outcome is ExplorerOutcome.Done) {
+                        onCardDone(step.kind, outcome, handler.topCardId())
+                        null
+                    } else {
+                        failureText(outcome)
+                    }
+                }
+                if (failure != null) return failure
+            }
+        }
+        return null
+    }
+
+    private fun onCardDone(kind: ExplorerKind, outcome: ExplorerOutcome.Done, topCard: String?) {
+        val tail = "${outcome.name} · ${outcome.percent}% hợp"
+        when (kind) {
+            ExplorerKind.UNDO -> {
+                clearUndo()
+                add { ChatEntry.Step(it, if (outcome.name.isBlank()) "↶ Đã hoàn tác" else "↶ Đã hoàn tác: ${outcome.name}") }
+            }
+            ExplorerKind.OPEN_PROFILE -> add { ChatEntry.Step(it, "✓ Mở hồ sơ ${outcome.name}") }
+            else -> {
+                clearUndo()
+                val verb = when (kind) {
+                    ExplorerKind.LIKE -> "Đã thích"
+                    ExplorerKind.PASS -> "Bỏ qua"
+                    else -> "Siêu thích"
+                }
+                val id = add { ChatEntry.Step(it, "✓ $verb $tail") }
+                if (outcome.matched) add { ChatEntry.Step(it, "🎉 Ghép đôi với ${outcome.name}!") } else offerUndo(id, outcome.name, topCard)
+            }
+        }
+    }
+
+    private fun failureText(outcome: ExplorerOutcome): String = when (outcome) {
+        ExplorerOutcome.NoCards -> NO_CARDS
+        ExplorerOutcome.NotReady -> NOT_READY
+        is ExplorerOutcome.Failed -> outcome.message
+        is ExplorerOutcome.Done -> ""
+    }
+
+    private fun offerUndo(entryId: Long, name: String, topCard: String?) {
+        undoToken = UndoToken(entryId, name, topCard)
+        updateEntry(entryId) { (it as ChatEntry.Step).copy(undoable = true) }
+        undoTimer = scope.launch {
+            var waited = 0L
+            while (waited < undoWindowMs) {
+                delay(UNDO_POLL_MS)
+                waited += UNDO_POLL_MS
+                // the user swiped by hand: this line is no longer the last swipe, so its undo would hit another card
+                if (bus.topCardId() != topCard) break
+            }
+            if (undoToken?.entryId == entryId) clearUndo()
+        }
+    }
+
+    private fun clearUndo() {
+        undoTimer?.cancel()
+        undoToken?.let { token -> updateEntry(token.entryId) { (it as ChatEntry.Step).copy(undoable = false) } }
+        undoToken = null
+    }
+
+    private fun reply(text: String, chips: List<ChatChip> = emptyList(), mood: RobotMood) {
+        add { ChatEntry.Assistant(it, text, chips) }
+        _run.value = AutopilotRun.Idle
+        flashMood(mood)
+    }
+
+    private fun add(build: (Long) -> ChatEntry): Long {
+        val id = nextId++
+        _entries.update { it + build(id) }
+        return id
+    }
+
+    private fun updateEntry(id: Long, transform: (ChatEntry) -> ChatEntry) {
+        _entries.update { list -> list.map { if (it.id == id) transform(it) else it } }
+    }
+
+    private fun setMood(mood: RobotMood) {
+        moodJob?.cancel()
+        _mood.value = mood
+    }
+
+    /** DONE (about 1 s) and ERROR (about 1.5 s) fall back to IDLE by themselves. */
+    private fun flashMood(mood: RobotMood) {
+        setMood(mood)
+        moodJob = scope.launch {
+            delay(if (mood == RobotMood.ERROR) 1_500L else 1_000L)
+            _mood.value = RobotMood.IDLE
+        }
+    }
+
+    companion object {
+        const val STEP_GAP_MS = 600L
+        const val UNDO_WINDOW_MS = 5_000L
+        const val UNDO_POLL_MS = 250L
+        const val NOT_UNDERSTOOD = "Mình chưa hiểu yêu cầu này."
+        const val NO_AI = "Chưa có khoá AI nên mình chưa làm được."
+        const val QUOTA = "Hết lượt AI hôm nay, thử lại sau."
+        const val AI_ERROR = "AI đang lỗi, thử lại nhé."
+        const val NO_BACK = "Không còn màn để quay lại"
+        const val NO_CARDS = "Hết người để lướt"
+        const val NOT_READY = "Màn Ghép đôi chưa sẵn sàng"
+        const val CANNOT_SCROLL = "Không cuộn được màn này."
+    }
+}

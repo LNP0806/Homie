@@ -37,6 +37,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,8 @@ import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.matching.data.Candidate
+import com.homie.app.feature.matching.autopilot.ExplorerCommandHandler
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
 import com.homie.app.navigation.HomieRoutes
 import java.util.Calendar
 
@@ -59,6 +63,24 @@ import java.util.Calendar
 fun MatchExplorerScreen(onNavigate: (String) -> Unit) {
     val viewModel: MatchExplorerViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bus = LocalAutopilotCommandBus.current
+    val navigate by rememberUpdatedState(onNavigate)
+    // While composed, the chat autopilot may act on the shown card through this screen's own view model.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.register(
+            owner,
+            ExplorerCommandHandler(
+                state = { viewModel.uiState.value },
+                like = viewModel::like,
+                pass = viewModel::pass,
+                superLike = viewModel::superLike,
+                undo = viewModel::undo,
+                openProfile = { uid -> navigate(HomieRoutes.userCompatibility(uid)) }
+            )
+        )
+        onDispose { bus?.unregister(owner) }
+    }
     MatchExplorerContent(
         state = state,
         onLike = viewModel::like,
