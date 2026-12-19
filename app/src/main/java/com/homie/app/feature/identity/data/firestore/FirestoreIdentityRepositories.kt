@@ -1,8 +1,15 @@
 package com.homie.app.feature.identity.data.firestore
 
+import android.net.Uri
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.StorageReference
 import com.homie.app.core.data.FirestoreCollections
 import com.homie.app.core.data.asFlow
 import com.homie.app.core.data.firestoreCall
@@ -25,8 +32,31 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+private suspend fun uploadLocalImageIfNeeded(
+    storage: FirebaseStorage?,
+    path: String,
+    rawUriOrUrl: String
+): String {
+    val trimmed = rawUriOrUrl.trim()
+    if (trimmed.isBlank()) return ""
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+    val ref: StorageReference = try {
+        checkNotNull(storage) { "storage unavailable" }.reference.child(path)
+    } catch (e: IllegalStateException) {
+        throw IllegalStateException("Chưa thể tải ảnh lên: Firebase Storage chưa sẵn sàng", e)
+    }
+    val uri = Uri.parse(trimmed)
+    val type = ref.storage.app.applicationContext.contentResolver
+        .getType(uri)
+        ?.takeIf { it.startsWith("image/") }
+        ?: "image/jpeg"
+    ref.putFile(uri, StorageMetadata.Builder().setContentType(type).build()).await()
+    return ref.downloadUrl.await().toString()
+}
+
 class FirestoreIdentityProfileRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore,
+    private val storage: FirebaseStorage?
 ) : IdentityProfileRepository {
 
     override fun observeUser(uid: String): Flow<User?> =
@@ -39,10 +69,15 @@ class FirestoreIdentityProfileRepository(
 
     override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> =
         firestoreCall {
+            val resolvedUrl = uploadLocalImageIfNeeded(
+                storage = storage,
+                path = "users/$uid/avatar_${UUID.randomUUID()}.jpg",
+                rawUriOrUrl = avatarUrl
+            )
             db.collection(FirestoreCollections.USERS).document(uid)
                 .update(
                     mapOf(
-                        "avatarUrl" to avatarUrl.trim(),
+                        "avatarUrl" to resolvedUrl,
                         "updatedAt" to System.currentTimeMillis()
                     )
                 ).await()
@@ -53,9 +88,14 @@ class FirestoreIdentityProfileRepository(
         val user = ref.get().await().toObject(User::class.java)
             ?: throw IllegalStateException("Không tìm thấy người dùng")
         if (user.photoUrls.size >= 6) throw IllegalStateException("Tối đa 6 ảnh")
+        val resolvedUrl = uploadLocalImageIfNeeded(
+            storage = storage,
+            path = "users/$uid/photo_${UUID.randomUUID()}.jpg",
+            rawUriOrUrl = photoUrl
+        )
         ref.update(
             mapOf(
-                "photoUrls" to (user.photoUrls + photoUrl.trim()),
+                "photoUrls" to (user.photoUrls + resolvedUrl),
                 "updatedAt" to System.currentTimeMillis()
             )
         ).await()
@@ -106,10 +146,32 @@ class FirestoreIdentityAuthRepository(
     private val db: FirebaseFirestore
 ) : IdentityAuthRepository {
 
+    private suspend fun ensureUserDocument(firebaseUser: FirebaseUser, fallbackName: String = "") {
+        val docRef = db.collection(FirestoreCollections.USERS).document(firebaseUser.uid)
+        val snapshot = docRef.get().await()
+        if (!snapshot.exists()) {
+            val user = User(
+                uid = firebaseUser.uid,
+                email = firebaseUser.email.orEmpty(),
+                phoneNumber = firebaseUser.phoneNumber.orEmpty(),
+                displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: fallbackName.ifBlank {
+                        firebaseUser.email?.substringBefore("@")
+                            ?: firebaseUser.phoneNumber
+                            ?: "Thành viên Homie"
+                    },
+                avatarUrl = firebaseUser.photoUrl?.toString().orEmpty()
+            )
+            docRef.set(user).await()
+        }
+    }
+
     override suspend fun signInWithEmail(email: String, password: String): AppResult<String> =
         firestoreCall {
             val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
-            result.user?.uid ?: throw IllegalStateException("Đăng nhập thất bại")
+            val user = result.user ?: throw IllegalStateException("Đăng nhập thất bại")
+            ensureUserDocument(user)
+            user.uid
         }
 
     override suspend fun registerWithEmail(
@@ -118,23 +180,33 @@ class FirestoreIdentityAuthRepository(
         password: String
     ): AppResult<String> = firestoreCall {
         val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-        val uid = result.user?.uid ?: throw IllegalStateException("Đăng ký thất bại")
+        val firebaseUser = result.user ?: throw IllegalStateException("Đăng ký thất bại")
         val user = User(
-            uid = uid,
+            uid = firebaseUser.uid,
             email = email.trim(),
             displayName = displayName.trim()
         )
-        db.collection(FirestoreCollections.USERS).document(uid).set(user).await()
-        uid
+        db.collection(FirestoreCollections.USERS).document(firebaseUser.uid).set(user).await()
+        firebaseUser.uid
     }
 
-    override suspend fun signInWithGoogleDemoOrToken(
-        email: String,
-        displayName: String
-    ): AppResult<String> = firestoreCall {
-        val current = auth.currentUser ?: throw IllegalStateException("Vui lòng chọn hoặc đăng nhập tài khoản Google")
-        current.uid
-    }
+    override suspend fun signInWithGoogleIdToken(idToken: String): AppResult<String> =
+        firestoreCall {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val result = auth.signInWithCredential(credential).await()
+            val user = result.user ?: throw IllegalStateException("Đăng nhập Google thất bại")
+            ensureUserDocument(user)
+            user.uid
+        }
+
+    override suspend fun signInWithPhoneOtp(verificationId: String, smsCode: String): AppResult<String> =
+        firestoreCall {
+            val credential = PhoneAuthProvider.getCredential(verificationId, smsCode.trim())
+            val result = auth.signInWithCredential(credential).await()
+            val user = result.user ?: throw IllegalStateException("Xác thực OTP thất bại")
+            ensureUserDocument(user)
+            user.uid
+        }
 
     override suspend fun sendEmailVerification(): AppResult<Unit> = firestoreCall {
         val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
@@ -157,7 +229,8 @@ class FirestoreIdentityAuthRepository(
 }
 
 class FirestoreKycVerificationRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore,
+    private val storage: FirebaseStorage?
 ) : KycVerificationRepository {
 
     override fun observeLatestVerification(uid: String): Flow<VerificationRequest?> =
@@ -172,8 +245,27 @@ class FirestoreKycVerificationRepository(
         request: VerificationRequest
     ): AppResult<VerificationRequest> = firestoreCall {
         val id = request.id.ifBlank { UUID.randomUUID().toString() }
+        val uid = request.userId
+        val frontUrl = uploadLocalImageIfNeeded(
+            storage = storage,
+            path = "verifications/$uid/${id}_front.jpg",
+            rawUriOrUrl = request.frontIdImageUrl
+        )
+        val backUrl = uploadLocalImageIfNeeded(
+            storage = storage,
+            path = "verifications/$uid/${id}_back.jpg",
+            rawUriOrUrl = request.backIdImageUrl
+        )
+        val selfieUrl = uploadLocalImageIfNeeded(
+            storage = storage,
+            path = "verifications/$uid/${id}_selfie.jpg",
+            rawUriOrUrl = request.selfieImageUrl
+        )
         val saved = request.copy(
             id = id,
+            frontIdImageUrl = frontUrl,
+            backIdImageUrl = backUrl,
+            selfieImageUrl = selfieUrl,
             status = VerificationStatus.PENDING,
             createdAt = System.currentTimeMillis()
         )

@@ -132,20 +132,14 @@ class FakeIdentityAuthRepository @Inject constructor(
         return AppResult.Success(DEMO_USER_ID)
     }
 
-    override suspend fun signInWithGoogleDemoOrToken(
-        email: String,
-        displayName: String
-    ): AppResult<String> {
-        val existing = store.users.value.firstOrNull { it.uid == DEMO_USER_ID }
-        if (existing != null && email.isNotBlank()) {
-            store.upsertUser(
-                existing.copy(
-                    displayName = displayName.trim().ifBlank { existing.displayName },
-                    email = email.trim(),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
+    override suspend fun signInWithGoogleIdToken(idToken: String): AppResult<String> {
+        if (idToken.isBlank()) return AppResult.Error("Thiếu Google ID token")
+        return AppResult.Success(DEMO_USER_ID)
+    }
+
+    override suspend fun signInWithPhoneOtp(verificationId: String, smsCode: String): AppResult<String> {
+        if (verificationId.isBlank()) return AppResult.Error("Vui lòng yêu cầu gửi mã OTP trước")
+        if (smsCode.trim().length != 6) return AppResult.Error("Mã OTP phải gồm 6 chữ số")
         return AppResult.Success(DEMO_USER_ID)
     }
 
