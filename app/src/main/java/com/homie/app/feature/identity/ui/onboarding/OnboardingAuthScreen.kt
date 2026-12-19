@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,6 +55,7 @@ import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.onboarding.AuthMode
 import com.homie.app.feature.identity.ui.onboarding.OnboardingAuthUiState
 import com.homie.app.feature.identity.ui.onboarding.OnboardingAuthViewModel
+import com.homie.app.feature.identity.ui.onboarding.findActivity
 import com.homie.app.navigation.HomieRoutes
 import kotlinx.coroutines.launch
 
@@ -85,6 +87,7 @@ private val introSlides = listOf(
 fun OnboardingAuthScreen(onNavigate: (String) -> Unit) {
     val viewModel: OnboardingAuthViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val activity = LocalContext.current.findActivity()
 
     OnboardingAuthContent(
         state = state,
@@ -104,13 +107,19 @@ fun OnboardingAuthScreen(onNavigate: (String) -> Unit) {
             }
         },
         onSendPasswordReset = viewModel::sendPasswordReset,
-        onGoogleSignIn = { email, name ->
-            viewModel.signInWithGoogle(email, name) { onNavigate(HomieRoutes.HOME_FEED) }
+        onGoogleSignIn = {
+            viewModel.signInWithGoogle(activity) { onNavigate(HomieRoutes.HOME_FEED) }
         },
-        onQuickDemoLogin = {
-            viewModel.quickDemoLogin { onNavigate(HomieRoutes.HOME_FEED) }
+        onRequestPhoneOtp = { phone ->
+            viewModel.requestPhoneOtp(activity, phone) { onNavigate(HomieRoutes.HOME_FEED) }
         },
-        onGoToQuiz = { onNavigate(HomieRoutes.LIFESTYLE_QUIZ) },
+        onVerifyPhoneOtp = { code ->
+            viewModel.verifyPhoneOtp(code) { onNavigate(HomieRoutes.HOME_FEED) }
+        },
+        onResetPhoneOtp = viewModel::resetPhoneOtpState,
+        onQuickOfflineLogin = {
+            viewModel.quickOfflineLogin { onNavigate(HomieRoutes.HOME_FEED) }
+        },
         onMessageShown = viewModel::onMessageShown
     )
 }
@@ -125,14 +134,15 @@ internal fun OnboardingAuthContent(
     onPasswordChange: (String) -> Unit,
     onSubmitAuth: () -> Unit,
     onSendPasswordReset: (String) -> Unit,
-    onGoogleSignIn: (String, String) -> Unit,
-    onQuickDemoLogin: () -> Unit,
-    onGoToQuiz: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onRequestPhoneOtp: (String) -> Unit,
+    onVerifyPhoneOtp: (String) -> Unit,
+    onResetPhoneOtp: () -> Unit,
+    onQuickOfflineLogin: () -> Unit,
     onMessageShown: () -> Unit
 ) {
     var showForgotDialog by remember { mutableStateOf(false) }
     var showPhoneDialog by remember { mutableStateOf(false) }
-    var showGoogleDialog by remember { mutableStateOf(false) }
 
     IdentityScaffold(
         title = if (state.showIntroPager) "Chào mừng đến Homie" else "Tài khoản Homie",
@@ -163,10 +173,12 @@ internal fun OnboardingAuthContent(
                 onPasswordChange = onPasswordChange,
                 onSubmitAuth = onSubmitAuth,
                 onOpenForgotPassword = { showForgotDialog = true },
-                onOpenPhoneLogin = { showPhoneDialog = true },
-                onOpenGoogleSignIn = { showGoogleDialog = true },
-                onQuickDemoLogin = onQuickDemoLogin,
-                onGoToQuiz = onGoToQuiz
+                onGoogleSignIn = onGoogleSignIn,
+                onOpenPhoneLogin = {
+                    onResetPhoneOtp()
+                    showPhoneDialog = true
+                },
+                onQuickOfflineLogin = onQuickOfflineLogin
             )
         }
     }
@@ -200,80 +212,71 @@ internal fun OnboardingAuthContent(
     if (showPhoneDialog) {
         var phone by remember { mutableStateOf("") }
         var otp by remember { mutableStateOf("") }
+        val otpSent = !state.otpVerificationId.isNullOrBlank()
         AlertDialog(
-            onDismissRequest = { showPhoneDialog = false },
+            onDismissRequest = {
+                showPhoneDialog = false
+                onResetPhoneOtp()
+            },
             title = { Text("Đăng nhập SĐT (OTP)") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("Số điện thoại") },
+                        label = { Text("Số điện thoại (VD: 0912345678)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
+                        enabled = !otpSent && !state.isSendingOtp,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = otp,
-                        onValueChange = { otp = it },
-                        label = { Text("Mã OTP (6 số)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (!otpSent) {
+                        Button(
+                            onClick = { onRequestPhoneOtp(phone) },
+                            enabled = phone.length >= 9 && !state.isSendingOtp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (state.isSendingOtp) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Gửi mã OTP")
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = otp,
+                            onValueChange = { otp = it.filter(Char::isDigit).take(6) },
+                            label = { Text("Nhập mã OTP (6 chữ số)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TextButton(
+                            onClick = {
+                                otp = ""
+                                onResetPhoneOtp()
+                            },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text("Đổi số điện thoại") }
+                    }
                 }
             },
             confirmButton = {
-                Button(
-                    enabled = phone.length >= 9 && otp.length >= 4,
-                    onClick = {
-                        showPhoneDialog = false
-                        onQuickDemoLogin()
-                    }
-                ) { Text("Xác nhận OTP") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPhoneDialog = false }) { Text("Hủy") }
-            }
-        )
-    }
-
-    if (showGoogleDialog) {
-        var googleEmail by remember { mutableStateOf("sinhvien@gmail.com") }
-        var googleName by remember { mutableStateOf("Nguyễn Quốc Lộc") }
-        AlertDialog(
-            onDismissRequest = { showGoogleDialog = false },
-            title = { Text("Đăng nhập bằng Google") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = googleName,
-                        onValueChange = { googleName = it },
-                        label = { Text("Họ và tên") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = googleEmail,
-                        onValueChange = { googleEmail = it },
-                        label = { Text("Email Google") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                if (otpSent) {
+                    Button(
+                        enabled = otp.length == 6 && !state.isSubmitting,
+                        onClick = {
+                            onVerifyPhoneOtp(otp)
+                            showPhoneDialog = false
+                        }
+                    ) { Text("Xác nhận OTP") }
                 }
             },
-            confirmButton = {
-                Button(
-                    enabled = googleEmail.contains("@"),
-                    onClick = {
-                        showGoogleDialog = false
-                        onGoogleSignIn(googleEmail, googleName)
-                    }
-                ) { Text("Tiếp tục") }
-            },
             dismissButton = {
-                TextButton(onClick = { showGoogleDialog = false }) { Text("Hủy") }
+                TextButton(onClick = {
+                    showPhoneDialog = false
+                    onResetPhoneOtp()
+                }) { Text("Hủy") }
             }
         )
     }
@@ -382,10 +385,9 @@ private fun AuthFormSection(
     onPasswordChange: (String) -> Unit,
     onSubmitAuth: () -> Unit,
     onOpenForgotPassword: () -> Unit,
+    onGoogleSignIn: () -> Unit,
     onOpenPhoneLogin: () -> Unit,
-    onOpenGoogleSignIn: () -> Unit,
-    onQuickDemoLogin: () -> Unit,
-    onGoToQuiz: () -> Unit
+    onQuickOfflineLogin: () -> Unit
 ) {
     Column(
         modifier = modifier
@@ -459,7 +461,8 @@ private fun AuthFormSection(
         }
 
         OutlinedButton(
-            onClick = onOpenGoogleSignIn,
+            onClick = onGoogleSignIn,
+            enabled = !state.isSubmitting,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Đăng nhập bằng Google")
@@ -467,23 +470,19 @@ private fun AuthFormSection(
 
         OutlinedButton(
             onClick = onOpenPhoneLogin,
+            enabled = !state.isSubmitting,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Đăng nhập bằng SĐT (OTP)")
         }
 
-        OutlinedButton(
-            onClick = onQuickDemoLogin,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Đăng nhập nhanh")
-        }
-
-        TextButton(
-            onClick = onGoToQuiz,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text("Làm Bộ câu hỏi lối sống ngay")
+        if (!state.isFirebaseMode) {
+            OutlinedButton(
+                onClick = onQuickOfflineLogin,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Tiếp tục không cần đăng nhập")
+            }
         }
     }
 }
