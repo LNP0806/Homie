@@ -259,6 +259,13 @@ internal fun OnboardingAuthContent(
                             modifier = Modifier.align(Alignment.End)
                         ) { Text("Đổi số điện thoại") }
                     }
+                    if (!state.otpErrorMessage.isNullOrBlank()) {
+                        Text(
+                            text = state.otpErrorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             confirmButton = {

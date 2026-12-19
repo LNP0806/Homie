@@ -52,7 +52,9 @@ class OnboardingAuthViewModel @Inject constructor(
     fun onEmailChange(value: String) = _uiState.update { it.copy(email = value) }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value) }
     fun onPhoneChange(value: String) = _uiState.update { it.copy(phoneInput = value) }
-    fun resetPhoneOtpState() = _uiState.update { it.copy(otpVerificationId = null, isSendingOtp = false) }
+    fun resetPhoneOtpState() = _uiState.update {
+        it.copy(otpVerificationId = null, otpErrorMessage = null, isSendingOtp = false)
+    }
     fun onMessageShown() = _uiState.update { it.copy(userMessage = null) }
 
     fun submitAuth(onSuccess: () -> Unit) {
@@ -137,16 +139,16 @@ class OnboardingAuthViewModel @Inject constructor(
         if (_uiState.value.isSendingOtp) return
         val normalized = normalizeVietnamPhone(rawPhone)
         if (!normalized.startsWith("+") || normalized.length < 10) {
-            _uiState.update { it.copy(userMessage = "Số điện thoại không hợp lệ (ví dụ: 0912345678)") }
+            _uiState.update { it.copy(otpErrorMessage = "Số điện thoại không hợp lệ (ví dụ: 0912345678)") }
             return
         }
 
         if (dataSourceMode == DataSourceMode.FIREBASE && firebaseAuth != null) {
             if (activity == null) {
-                _uiState.update { it.copy(userMessage = "Không tìm thấy Activity để xác thực SĐT") }
+                _uiState.update { it.copy(otpErrorMessage = "Không tìm thấy Activity để xác thực SĐT") }
                 return
             }
-            _uiState.update { it.copy(isSendingOtp = true, otpVerificationId = null) }
+            _uiState.update { it.copy(isSendingOtp = true, otpVerificationId = null, otpErrorMessage = null) }
             startFirebasePhoneVerification(
                 activity = activity,
                 auth = firebaseAuth,
@@ -185,7 +187,7 @@ class OnboardingAuthViewModel @Inject constructor(
                     }
                 },
                 onError = { message ->
-                    _uiState.update { it.copy(isSendingOtp = false, userMessage = message) }
+                    _uiState.update { it.copy(isSendingOtp = false, otpErrorMessage = message) }
                 }
             )
         } else {
@@ -221,7 +223,7 @@ class OnboardingAuthViewModel @Inject constructor(
                     onSuccess()
                 }
                 is AppResult.Error -> _uiState.update {
-                    it.copy(isSubmitting = false, userMessage = res.message)
+                    it.copy(isSubmitting = false, otpErrorMessage = res.message)
                 }
                 AppResult.Loading -> Unit
             }

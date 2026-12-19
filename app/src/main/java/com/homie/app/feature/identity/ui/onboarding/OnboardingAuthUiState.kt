@@ -11,6 +11,7 @@ data class OnboardingAuthUiState(
     val password: String = "",
     val phoneInput: String = "",
     val otpVerificationId: String? = null,
+    val otpErrorMessage: String? = null,
     val isSendingOtp: Boolean = false,
     val isSubmitting: Boolean = false,
     val userMessage: String? = null

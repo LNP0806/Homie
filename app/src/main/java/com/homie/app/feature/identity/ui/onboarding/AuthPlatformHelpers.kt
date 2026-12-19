@@ -8,7 +8,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
@@ -52,13 +52,9 @@ internal suspend fun requestGoogleIdToken(activity: Activity): Result<String> {
     }
 
     return try {
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(webClientId)
-            .setAutoSelectEnabled(false)
-            .build()
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
+            .addCredentialOption(signInWithGoogleOption)
             .build()
         val result = CredentialManager.create(activity).getCredential(activity, request)
         val credential = result.credential
@@ -72,8 +68,12 @@ internal suspend fun requestGoogleIdToken(activity: Activity): Result<String> {
         }
     } catch (_: GetCredentialCancellationException) {
         Result.failure(IllegalStateException("Đã huỷ chọn tài khoản Google."))
-    } catch (_: NoCredentialException) {
-        Result.failure(IllegalStateException("Không tìm thấy tài khoản Google trên thiết bị. Hãy đăng nhập Google trong Cài đặt máy."))
+    } catch (e: NoCredentialException) {
+        Result.failure(
+            IllegalStateException(
+                "Google Sign-In chưa khả dụng (kiểm tra đã thêm SHA-1 debug của máy vào Firebase Console và đã bật Google Sign-In). Chi tiết: ${e.message ?: "NoCredential"}"
+            )
+        )
     } catch (e: Exception) {
         Result.failure(IllegalStateException(e.message ?: "Đăng nhập Google thất bại."))
     }
