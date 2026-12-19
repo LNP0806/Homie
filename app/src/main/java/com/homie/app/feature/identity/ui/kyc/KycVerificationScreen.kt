@@ -5,36 +5,44 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.common.VerificationBadgeChip
@@ -47,36 +55,37 @@ fun KycVerificationScreen(onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val cameraOcrLauncher = rememberLauncherForActivityResult(
+    val frontCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
-        if (bitmap != null) {
-            viewModel.processFrontIdBitmap(bitmap)
-        }
+        if (bitmap != null) viewModel.processFrontIdBitmap(context, bitmap)
     }
-
-    val galleryOcrLauncher = rememberLauncherForActivityResult(
+    val frontGalleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        if (uri != null) {
-            viewModel.processFrontIdUri(context, uri)
-        }
+        if (uri != null) viewModel.processFrontIdUri(context, uri)
     }
 
-    val backPhotoLauncher = rememberLauncherForActivityResult(
+    val backCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
-        if (bitmap != null) {
-            viewModel.toggleBackPhoto()
-        }
+        if (bitmap != null) viewModel.processBackIdBitmap(context, bitmap)
+    }
+    val backGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.processBackIdUri(uri)
     }
 
-    val selfiePhotoLauncher = rememberLauncherForActivityResult(
+    val selfieCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
-        if (bitmap != null) {
-            viewModel.toggleSelfiePhoto()
-        }
+        if (bitmap != null) viewModel.processSelfieBitmap(context, bitmap)
+    }
+    val selfieGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.processSelfieUri(context, uri)
     }
 
     KycVerificationContent(
@@ -85,11 +94,12 @@ fun KycVerificationScreen(onBack: () -> Unit) {
         onStudentEmailChange = viewModel::onStudentEmailChange,
         onIdCardNumberChange = viewModel::onIdCardNumberChange,
         onExtractedNameChange = viewModel::onExtractedNameChange,
-        onCaptureFront = { cameraOcrLauncher.launch(null) },
-        onCaptureBack = { backPhotoLauncher.launch(null) },
-        onCaptureSelfie = { selfiePhotoLauncher.launch(null) },
-        onPickFrontGallery = { galleryOcrLauncher.launch("image/*") },
-        onRunOcrSample = viewModel::runOcrSample,
+        onFrontCamera = { frontCameraLauncher.launch(null) },
+        onFrontGallery = { frontGalleryLauncher.launch("image/*") },
+        onBackCamera = { backCameraLauncher.launch(null) },
+        onBackGallery = { backGalleryLauncher.launch("image/*") },
+        onSelfieCamera = { selfieCameraLauncher.launch(null) },
+        onSelfieGallery = { selfieGalleryLauncher.launch("image/*") },
         onSubmit = viewModel::submit,
         onMessageShown = viewModel::onMessageShown
     )
@@ -102,16 +112,17 @@ internal fun KycVerificationContent(
     onStudentEmailChange: (String) -> Unit,
     onIdCardNumberChange: (String) -> Unit,
     onExtractedNameChange: (String) -> Unit,
-    onCaptureFront: () -> Unit,
-    onCaptureBack: () -> Unit,
-    onCaptureSelfie: () -> Unit,
-    onPickFrontGallery: () -> Unit,
-    onRunOcrSample: () -> Unit,
+    onFrontCamera: () -> Unit,
+    onFrontGallery: () -> Unit,
+    onBackCamera: () -> Unit,
+    onBackGallery: () -> Unit,
+    onSelfieCamera: () -> Unit,
+    onSelfieGallery: () -> Unit,
     onSubmit: () -> Unit,
     onMessageShown: () -> Unit
 ) {
     IdentityScaffold(
-        title = "Xác minh danh tính (KYC)",
+        title = "Xác minh danh tính (eKYC)",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         onBack = onBack
@@ -129,6 +140,10 @@ internal fun KycVerificationContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (state.isProcessingImage) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -156,16 +171,62 @@ internal fun KycVerificationContent(
                 }
             }
 
+            // Step 1: CCCD 2-sided capture + ML Kit OCR
             OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "1. Thông tin sinh viên & CCCD",
+                        text = "Bước 1: Chụp CCCD 2 mặt & Quét OCR",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+
+                    KycPhotoCaptureBlock(
+                        label = "Mặt trước CCCD (tự động đọc OCR)",
+                        imageUri = state.frontIdUri,
+                        onCamera = onFrontCamera,
+                        onGallery = onFrontGallery
+                    )
+
+                    if (!state.idCardOcrNote.isNullOrBlank()) {
+                        Text(
+                            text = state.idCardOcrNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    KycPhotoCaptureBlock(
+                        label = "Mặt sau CCCD",
+                        imageUri = state.backIdUri,
+                        onCamera = onBackCamera,
+                        onGallery = onBackGallery
+                    )
+
+                    OutlinedTextField(
+                        value = state.idCardNumber,
+                        onValueChange = onIdCardNumberChange,
+                        label = { Text("Số CCCD (9–12 chữ số)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = state.extractedFullName,
+                        onValueChange = onExtractedNameChange,
+                        label = { Text("Họ và tên trên CCCD") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (state.dateOfBirth.isNotBlank()) {
+                        Text(
+                            text = "Ngày sinh (OCR): ${state.dateOfBirth}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedTextField(
                         value = state.studentEmail,
                         onValueChange = onStudentEmailChange,
@@ -174,95 +235,122 @@ internal fun KycVerificationContent(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = state.idCardNumber,
-                        onValueChange = onIdCardNumberChange,
-                        label = { Text("Số CCCD (9–12 số)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = state.extractedFullName,
-                        onValueChange = onExtractedNameChange,
-                        label = { Text("Họ tên trên CCCD") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedButton(
-                        onClick = onCaptureFront,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.DocumentScanner, contentDescription = null)
-                        Text("Quét OCR CCCD bằng Camera (ML Kit)", modifier = Modifier.padding(start = 8.dp))
-                    }
-                    OutlinedButton(
-                        onClick = onPickFrontGallery,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                        Text("Chọn ảnh CCCD từ Thư viện (ML Kit)", modifier = Modifier.padding(start = 8.dp))
-                    }
-                    TextButton(
-                        onClick = onRunOcrSample,
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Điền nhanh thông tin")
-                    }
                 }
             }
 
+            // Step 2: Selfie Face Verification (ML Kit Face Detection)
             OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "2. Ảnh giấy tờ & Selfie đối chiếu",
+                        text = "Bước 2: Xác minh khuôn mặt (Selfie)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    CaptureStepRow("Mặt trước CCCD", state.hasFrontIdPhoto, onCaptureFront)
-                    CaptureStepRow("Mặt sau CCCD", state.hasBackIdPhoto, onCaptureBack)
-                    CaptureStepRow("Ảnh Selfie chân dung", state.hasSelfiePhoto, onCaptureSelfie)
+                    Text(
+                        text = "Nhìn thẳng camera, mở mắt rõ ràng, nơi đủ sáng. Hệ thống ML Kit sẽ kiểm tra khuôn mặt thật trước khi gửi Admin đối chiếu với CCCD.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    KycPhotoCaptureBlock(
+                        label = "Ảnh chân dung Selfie",
+                        imageUri = state.selfieUri,
+                        onCamera = onSelfieCamera,
+                        onGallery = onSelfieGallery
+                    )
+                    val note = state.selfieVerificationNote
+                    if (!note.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.selfieFaceVerified) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = if (state.selfieFaceVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.selfieFaceVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
 
             Button(
                 onClick = onSubmit,
-                enabled = !state.isSubmitting,
+                enabled = state.canSubmit,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (state.isSubmitting) "Đang gửi..." else "Gửi hồ sơ xác minh")
+                if (state.isSubmitting) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Đang tải ảnh & gửi hồ sơ...")
+                } else {
+                    Text("Gửi hồ sơ xác minh (eKYC)")
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CaptureStepRow(
+private fun KycPhotoCaptureBlock(
     label: String,
-    captured: Boolean,
-    onCapture: () -> Unit
+    imageUri: String?,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = if (captured) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
+                imageVector = if (!imageUri.isNullOrBlank()) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
                 contentDescription = null,
-                tint = if (captured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (!imageUri.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
-            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         }
-        OutlinedButton(onClick = onCapture) {
-            Text(if (captured) "Đã chụp" else "Chụp ảnh")
+
+        if (!imageUri.isNullOrBlank()) {
+            AsyncImage(
+                model = imageUri,
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = onCamera,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Chụp ảnh")
+            }
+            OutlinedButton(
+                onClick = onGallery,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Thư viện")
+            }
         }
     }
 }

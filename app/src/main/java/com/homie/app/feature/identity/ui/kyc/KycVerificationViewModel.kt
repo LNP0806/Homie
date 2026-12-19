@@ -56,7 +56,10 @@ class KycVerificationViewModel @Inject constructor(
                         idCardNumber = state.idCardNumber.ifBlank { latest?.idCardNumber ?: "" },
                         extractedFullName = state.extractedFullName.ifBlank {
                             latest?.extractedFullName ?: user?.displayName.orEmpty()
-                        }
+                        },
+                        frontIdUri = state.frontIdUri ?: latest?.frontIdImageUrl?.takeIf { it.isNotBlank() },
+                        backIdUri = state.backIdUri ?: latest?.backIdImageUrl?.takeIf { it.isNotBlank() },
+                        selfieUri = state.selfieUri ?: latest?.selfieImageUrl?.takeIf { it.isNotBlank() }
                     )
                 }
             }
@@ -64,62 +67,144 @@ class KycVerificationViewModel @Inject constructor(
     }
 
     fun onStudentEmailChange(v: String) = _uiState.update { it.copy(studentEmail = v) }
-    fun onIdCardNumberChange(v: String) = _uiState.update { it.copy(idCardNumber = v.filter { ch -> ch.isDigit() }.take(12)) }
+    fun onIdCardNumberChange(v: String) = _uiState.update { it.copy(idCardNumber = v.filter(Char::isDigit).take(12)) }
     fun onExtractedNameChange(v: String) = _uiState.update { it.copy(extractedFullName = v) }
-    fun toggleFrontPhoto() = _uiState.update { it.copy(hasFrontIdPhoto = true, userMessage = "Đã chụp mặt trước CCCD") }
-    fun toggleBackPhoto() = _uiState.update { it.copy(hasBackIdPhoto = true, userMessage = "Đã chụp mặt sau CCCD") }
-    fun toggleSelfiePhoto() = _uiState.update { it.copy(hasSelfiePhoto = true, userMessage = "Đã chụp ảnh Selfie đối chiếu") }
 
-    /** Runs real ML Kit OCR on a captured CCCD bitmap. */
-    fun processFrontIdBitmap(bitmap: Bitmap) {
+    fun processFrontIdBitmap(context: Context, bitmap: Bitmap) {
         viewModelScope.launch {
-            _uiState.update { it.copy(hasFrontIdPhoto = true, userMessage = "Đang quét OCR CCCD...") }
-            runCatching { CccdOcrHelper.recognizeFromBitmap(bitmap) }
-                .onSuccess { applyOcrResult(it) }
-                .onFailure { err ->
-                    _uiState.update { it.copy(userMessage = "Không đọc được ảnh: ${err.message}") }
+            _uiState.update { it.copy(isProcessingImage = true, userMessage = "Đang quét OCR mặt trước CCCD...") }
+            runCatching {
+                val uri = CccdOcrHelper.saveBitmapToKycCache(context, bitmap, "front")
+                val ocr = CccdOcrHelper.recognizeFromBitmap(bitmap)
+                uri to ocr
+            }.onSuccess { (uri, ocr) ->
+                applyOcrResult(uri.toString(), ocr)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isProcessingImage = false, userMessage = "Không đọc được ảnh CCCD: ${err.message}")
                 }
+            }
         }
     }
 
-    /** Runs real ML Kit OCR on a CCCD image picked from gallery. */
     fun processFrontIdUri(context: Context, uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(hasFrontIdPhoto = true, userMessage = "Đang quét OCR CCCD...") }
+            _uiState.update { it.copy(isProcessingImage = true, userMessage = "Đang quét OCR mặt trước CCCD...") }
             runCatching { CccdOcrHelper.recognizeFromUri(context, uri) }
-                .onSuccess { applyOcrResult(it) }
+                .onSuccess { ocr -> applyOcrResult(uri.toString(), ocr) }
                 .onFailure { err ->
-                    _uiState.update { it.copy(userMessage = "Không đọc được ảnh: ${err.message}") }
+                    _uiState.update {
+                        it.copy(isProcessingImage = false, userMessage = "Không đọc được ảnh CCCD: ${err.message}")
+                    }
                 }
         }
     }
 
-    private fun applyOcrResult(result: CccdOcrResult) {
+    private fun applyOcrResult(uriStr: String, result: CccdOcrResult) {
         _uiState.update { state ->
             val foundId = result.idCardNumber
             val foundName = result.fullName
-            val msg = if (foundId != null || foundName != null) {
-                "ML Kit OCR đã nhận diện thông tin CCCD"
-            } else {
-                "Đã chụp ảnh, không thấy rõ số CCCD — vui lòng nhập tay hoặc thử ảnh khác"
+            val foundDob = result.dateOfBirth
+            val note = when {
+                foundId != null && foundName != null -> "OCR đã đọc số CCCD & họ tên thành công."
+                foundId != null -> "OCR đã đọc số CCCD ($foundId). Vui lòng kiểm tra lại họ tên."
+                result.looksLikeIdCard -> "Đã nhận ảnh CCCD nhưng chữ hơi mờ. Vui lòng kiểm tra/nhập tay."
+                else -> "Cảnh báo: ảnh chưa rõ phôi CCCD. Hãy chụp rõ nét, đủ sáng để Admin duyệt nhanh."
             }
             state.copy(
+                isProcessingImage = false,
+                frontIdUri = uriStr,
                 idCardNumber = foundId ?: state.idCardNumber,
                 extractedFullName = foundName ?: state.extractedFullName,
-                userMessage = msg
+                dateOfBirth = foundDob ?: state.dateOfBirth,
+                idCardOcrNote = note,
+                userMessage = note
             )
         }
     }
 
-    /** Simulates ML Kit OCR extraction for quick emulator demos without a physical CCCD. */
-    fun runOcrSample() {
+    fun processBackIdBitmap(context: Context, bitmap: Bitmap) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingImage = true) }
+            runCatching { CccdOcrHelper.saveBitmapToKycCache(context, bitmap, "back") }
+                .onSuccess { uri ->
+                    _uiState.update {
+                        it.copy(
+                            isProcessingImage = false,
+                            backIdUri = uri.toString(),
+                            userMessage = "Đã lưu ảnh mặt sau CCCD"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isProcessingImage = false, userMessage = "Lỗi lưu ảnh mặt sau: ${err.message}")
+                    }
+                }
+        }
+    }
+
+    fun processBackIdUri(uri: Uri) {
         _uiState.update {
-            it.copy(
-                hasFrontIdPhoto = true,
-                idCardNumber = "079203001234",
-                extractedFullName = it.extractedFullName.ifBlank { "NGUYEN QUOC LOC" },
-                userMessage = "OCR đã trích xuất số CCCD & họ tên"
-            )
+            it.copy(backIdUri = uri.toString(), userMessage = "Đã chọn ảnh mặt sau CCCD")
+        }
+    }
+
+    fun processSelfieBitmap(context: Context, bitmap: Bitmap) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingImage = true, userMessage = "Đang xác minh khuôn mặt Selfie...") }
+            runCatching {
+                val uri = CccdOcrHelper.saveBitmapToKycCache(context, bitmap, "selfie")
+                val faceResult = SelfieFaceVerifier.verifyBitmap(bitmap)
+                uri to faceResult
+            }.onSuccess { (uri, faceResult) ->
+                _uiState.update {
+                    it.copy(
+                        isProcessingImage = false,
+                        selfieUri = uri.toString(),
+                        selfieFaceVerified = faceResult.passed,
+                        selfieVerificationNote = faceResult.summary,
+                        userMessage = faceResult.summary
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isProcessingImage = false,
+                        selfieFaceVerified = false,
+                        selfieVerificationNote = "Lỗi nhận diện khuôn mặt: ${err.message}",
+                        userMessage = "Lỗi nhận diện khuôn mặt: ${err.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun processSelfieUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingImage = true, userMessage = "Đang xác minh khuôn mặt Selfie...") }
+            runCatching { SelfieFaceVerifier.verifyUri(context, uri) }
+                .onSuccess { faceResult ->
+                    _uiState.update {
+                        it.copy(
+                            isProcessingImage = false,
+                            selfieUri = uri.toString(),
+                            selfieFaceVerified = faceResult.passed,
+                            selfieVerificationNote = faceResult.summary,
+                            userMessage = faceResult.summary
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isProcessingImage = false,
+                            selfieFaceVerified = false,
+                            selfieVerificationNote = "Lỗi nhận diện khuôn mặt: ${err.message}",
+                            userMessage = "Lỗi nhận diện khuôn mặt: ${err.message}"
+                        )
+                    }
+                }
         }
     }
 
@@ -131,6 +216,18 @@ class KycVerificationViewModel @Inject constructor(
             _uiState.update { it.copy(userMessage = "Email sinh viên cần có đuôi .edu hoặc domain student") }
             return
         }
+        val front = state.frontIdUri.orEmpty()
+        val back = state.backIdUri.orEmpty()
+        val selfie = state.selfieUri.orEmpty()
+        if (front.isBlank() || back.isBlank() || selfie.isBlank()) {
+            _uiState.update { it.copy(userMessage = "Vui lòng chụp/chọn đủ 3 ảnh: Mặt trước CCCD, Mặt sau CCCD và Selfie") }
+            return
+        }
+        if (!state.selfieFaceVerified) {
+            _uiState.update { it.copy(userMessage = "Ảnh Selfie chưa vượt qua kiểm tra khuôn mặt. Vui lòng chụp lại rõ mặt.") }
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true) }
             val request = VerificationRequest(
@@ -138,9 +235,9 @@ class KycVerificationViewModel @Inject constructor(
                 studentEmail = email,
                 idCardNumber = state.idCardNumber.trim(),
                 extractedFullName = state.extractedFullName.trim(),
-                frontIdImageUrl = if (state.hasFrontIdPhoto) "kyc://$uid/front.jpg" else "",
-                backIdImageUrl = if (state.hasBackIdPhoto) "kyc://$uid/back.jpg" else "",
-                selfieImageUrl = if (state.hasSelfiePhoto) "kyc://$uid/selfie.jpg" else ""
+                frontIdImageUrl = front,
+                backIdImageUrl = back,
+                selfieImageUrl = selfie
             )
             when (val res = kycRepository.submitVerification(request)) {
                 is AppResult.Success -> _uiState.update {
@@ -148,7 +245,7 @@ class KycVerificationViewModel @Inject constructor(
                         isSubmitting = false,
                         currentStatus = VerificationStatus.PENDING,
                         latestRequest = res.data,
-                        userMessage = "Đã gửi hồ sơ KYC. Đang chờ Admin duyệt."
+                        userMessage = "Đã tải ảnh lên và gửi hồ sơ KYC. Đang chờ Admin đối chiếu duyệt."
                     )
                 }
                 is AppResult.Error -> _uiState.update {

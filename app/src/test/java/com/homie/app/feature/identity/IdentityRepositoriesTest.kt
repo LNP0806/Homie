@@ -101,8 +101,10 @@ class IdentityRepositoriesTest {
         assertEquals("https://example.com/avatar.jpg", profileRepo.observeUser(DEMO_USER_ID).first()?.avatarUrl)
 
         assertTrue(authRepo.sendEmailVerification() is AppResult.Success)
-        assertTrue(authRepo.signInWithGoogleDemoOrToken("loc@gmail.com", "Quốc Lộc") is AppResult.Success)
-        assertEquals("Quốc Lộc", profileRepo.observeUser(DEMO_USER_ID).first()?.displayName)
+        assertTrue(authRepo.signInWithGoogleIdToken("") is AppResult.Error)
+        assertTrue(authRepo.signInWithGoogleIdToken("valid_google_id_token") is AppResult.Success)
+        assertTrue(authRepo.signInWithPhoneOtp("vid_1", "123") is AppResult.Error)
+        assertTrue(authRepo.signInWithPhoneOtp("vid_1", "123456") is AppResult.Success)
 
         assertTrue(notifRepo.deleteAllNotifications(DEMO_USER_ID) is AppResult.Success)
         assertTrue(notifRepo.observeNotifications(DEMO_USER_ID).first().isEmpty())
