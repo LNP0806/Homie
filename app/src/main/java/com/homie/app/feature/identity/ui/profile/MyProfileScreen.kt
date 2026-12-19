@@ -67,9 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.model.User
 import com.homie.app.core.ui.components.EmptyState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.common.VerificationBadgeChip
@@ -246,7 +246,7 @@ private fun ProfileHeaderCard(
             ) {
                 Box(modifier = Modifier.clickable(onClick = onChangeAvatarClick)) {
                     if (user.avatarUrl.isNotBlank()) {
-                        AsyncImage(
+                        HomieImage(
                             model = user.avatarUrl,
                             contentDescription = user.displayName,
                             contentScale = ContentScale.Crop,
@@ -348,33 +348,32 @@ private fun PhotoGalleryCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Text(
+                text = "Bộ ảnh cá nhân (${photoUrls.size}/6)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Bộ ảnh cá nhân (${photoUrls.size}/6)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = onPickFromDevice,
-                        enabled = photoUrls.size < 6
-                    ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(4.dp))
-                        Text("Từ máy")
-                    }
-                    OutlinedButton(
-                        onClick = onAddPhotoClick,
-                        enabled = photoUrls.size < 6
-                    ) {
-                        Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(4.dp))
-                        Text("URL")
-                    }
+                OutlinedButton(
+                    onClick = onPickFromDevice,
+                    enabled = photoUrls.size < 6,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Chọn từ máy")
+                }
+                OutlinedButton(
+                    onClick = onAddPhotoClick,
+                    enabled = photoUrls.size < 6,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Thêm URL")
                 }
             }
 
@@ -388,7 +387,7 @@ private fun PhotoGalleryCard(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(photoUrls) { url ->
                         Box(modifier = Modifier.size(104.dp)) {
-                            AsyncImage(
+                            HomieImage(
                                 model = url,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,

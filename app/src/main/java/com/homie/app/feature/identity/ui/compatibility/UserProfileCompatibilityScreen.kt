@@ -53,10 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.model.LifestyleProfile
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.common.VerificationBadgeChip
@@ -139,7 +139,7 @@ internal fun UserProfileCompatibilityContent(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 if (user.avatarUrl.isNotBlank()) {
-                                    AsyncImage(
+                                    HomieImage(
                                         model = user.avatarUrl,
                                         contentDescription = user.displayName,
                                         contentScale = ContentScale.Crop,

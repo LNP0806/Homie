@@ -1,15 +1,12 @@
 package com.homie.app.feature.identity.data.firestore
 
-import android.net.Uri
+import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
-import com.google.firebase.storage.StorageReference
 import com.homie.app.core.data.FirestoreCollections
 import com.homie.app.core.data.asFlow
 import com.homie.app.core.data.firestoreCall
@@ -32,31 +29,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-private suspend fun uploadLocalImageIfNeeded(
-    storage: FirebaseStorage?,
-    path: String,
-    rawUriOrUrl: String
-): String {
-    val trimmed = rawUriOrUrl.trim()
-    if (trimmed.isBlank()) return ""
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
-    val ref: StorageReference = try {
-        checkNotNull(storage) { "storage unavailable" }.reference.child(path)
-    } catch (e: IllegalStateException) {
-        throw IllegalStateException("Chưa thể tải ảnh lên: Firebase Storage chưa sẵn sàng", e)
-    }
-    val uri = Uri.parse(trimmed)
-    val type = ref.storage.app.applicationContext.contentResolver
-        .getType(uri)
-        ?.takeIf { it.startsWith("image/") }
-        ?: "image/jpeg"
-    ref.putFile(uri, StorageMetadata.Builder().setContentType(type).build()).await()
-    return ref.downloadUrl.await().toString()
-}
-
 class FirestoreIdentityProfileRepository(
-    private val db: FirebaseFirestore,
-    private val storage: FirebaseStorage?
+    private val context: Context,
+    private val db: FirebaseFirestore
 ) : IdentityProfileRepository {
 
     override fun observeUser(uid: String): Flow<User?> =
@@ -69,10 +44,11 @@ class FirestoreIdentityProfileRepository(
 
     override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> =
         firestoreCall {
-            val resolvedUrl = uploadLocalImageIfNeeded(
-                storage = storage,
-                path = "users/$uid/avatar_${UUID.randomUUID()}.jpg",
-                rawUriOrUrl = avatarUrl
+            val resolvedUrl = encodeLocalImageToDataUrl(
+                context = context,
+                rawUriOrUrl = avatarUrl,
+                maxDimensionPx = 384,
+                maxBytes = 90_000
             )
             db.collection(FirestoreCollections.USERS).document(uid)
                 .update(
@@ -88,10 +64,11 @@ class FirestoreIdentityProfileRepository(
         val user = ref.get().await().toObject(User::class.java)
             ?: throw IllegalStateException("Không tìm thấy người dùng")
         if (user.photoUrls.size >= 6) throw IllegalStateException("Tối đa 6 ảnh")
-        val resolvedUrl = uploadLocalImageIfNeeded(
-            storage = storage,
-            path = "users/$uid/photo_${UUID.randomUUID()}.jpg",
-            rawUriOrUrl = photoUrl
+        val resolvedUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = photoUrl,
+            maxDimensionPx = 480,
+            maxBytes = 90_000
         )
         ref.update(
             mapOf(
@@ -229,8 +206,8 @@ class FirestoreIdentityAuthRepository(
 }
 
 class FirestoreKycVerificationRepository(
-    private val db: FirebaseFirestore,
-    private val storage: FirebaseStorage?
+    private val context: Context,
+    private val db: FirebaseFirestore
 ) : KycVerificationRepository {
 
     override fun observeLatestVerification(uid: String): Flow<VerificationRequest?> =
@@ -245,21 +222,23 @@ class FirestoreKycVerificationRepository(
         request: VerificationRequest
     ): AppResult<VerificationRequest> = firestoreCall {
         val id = request.id.ifBlank { UUID.randomUUID().toString() }
-        val uid = request.userId
-        val frontUrl = uploadLocalImageIfNeeded(
-            storage = storage,
-            path = "verifications/$uid/${id}_front.jpg",
-            rawUriOrUrl = request.frontIdImageUrl
+        val frontUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.frontIdImageUrl,
+            maxDimensionPx = 640,
+            maxBytes = 150_000
         )
-        val backUrl = uploadLocalImageIfNeeded(
-            storage = storage,
-            path = "verifications/$uid/${id}_back.jpg",
-            rawUriOrUrl = request.backIdImageUrl
+        val backUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.backIdImageUrl,
+            maxDimensionPx = 640,
+            maxBytes = 150_000
         )
-        val selfieUrl = uploadLocalImageIfNeeded(
-            storage = storage,
-            path = "verifications/$uid/${id}_selfie.jpg",
-            rawUriOrUrl = request.selfieImageUrl
+        val selfieUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.selfieImageUrl,
+            maxDimensionPx = 512,
+            maxBytes = 130_000
         )
         val saved = request.copy(
             id = id,

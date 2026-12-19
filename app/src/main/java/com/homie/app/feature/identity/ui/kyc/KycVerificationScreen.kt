@@ -42,7 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.common.VerificationBadgeChip
@@ -320,7 +320,7 @@ private fun KycPhotoCaptureBlock(
         }
 
         if (!imageUri.isNullOrBlank()) {
-            AsyncImage(
+            HomieImage(
                 model = imageUri,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
