@@ -19,6 +19,14 @@ service firebase.storage {
       allow read: if signedIn();
       allow create: if signedIn() && validImage();
     }
+    match /verifications/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid && validImage();
+    }
+    match /users/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid && validImage();
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }

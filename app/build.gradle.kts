@@ -127,8 +127,14 @@ dependencies {
     // WebRTC (1-1 voice/video calls)
     implementation(libs.stream.webrtc)
 
-    // ML Kit Text Recognition (CCCD OCR)
+    // ML Kit Text Recognition & Face Detection (KYC)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.face.detection)
+
+    // Google Sign-In (Credential Manager)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     // Unit & Instrumented Tests
     testImplementation(libs.junit)
