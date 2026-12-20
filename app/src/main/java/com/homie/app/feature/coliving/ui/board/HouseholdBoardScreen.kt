@@ -85,6 +85,7 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.data.HouseholdNote
 import com.homie.app.feature.coliving.data.HouseholdPoll
 import com.homie.app.feature.coliving.data.ShoppingItem
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
 import com.homie.app.navigation.HomieRoutes
 
 private enum class BoardSectionTab(val label: String) {
@@ -149,6 +150,9 @@ internal fun HouseholdBoardContent(
     onRetry: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BoardSectionTab.BOARD) }
+    AutopilotTabsHook(HomieRoutes.HOUSEHOLD_BOARD, !state.isLoading && state.household != null, selectedTab.name.lowercase()) {
+        selectedTab = BoardSectionTab.valueOf(it.uppercase())
+    }
     var pendingDelete by remember { mutableStateOf<PendingBoardDelete?>(null) }
 
     ColivingScaffold(

@@ -46,6 +46,16 @@ sealed interface ScreenCommand {
     data class SearchRooms(val spec: SearchSpec) : ScreenCommand {
         override val route: String get() = HomieRoutes.SEARCH_FILTER
     }
+
+    /** Selects [tab] on its tabbed screen; the screen reads the selected tab back before the step is reported. */
+    data class SelectTab(val tab: AutopilotTab) : ScreenCommand {
+        override val route: String get() = TabCatalog.route(tab).orEmpty()
+    }
+
+    /** Saves ([save] true) or unsaves the listing whose detail screen is open. */
+    data class SaveListing(val save: Boolean) : ScreenCommand {
+        override val route: String get() = HomieRoutes.LISTING_DETAIL
+    }
 }
 
 sealed interface ScreenOutcome {

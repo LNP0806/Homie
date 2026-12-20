@@ -43,6 +43,7 @@ object AutopilotCatalog {
     const val FUNCTION_ANSWER = "answer"
     const val ARG_SCREEN = "screen"
     const val ARG_TEXT = "text"
+    const val ARG_TARGET = "target"
 
     const val REJECTED_REASON = "Mình chưa thể mở màn này."
     const val REJECTED_STEP_REASON = "Mình chưa làm được bước này."
@@ -50,7 +51,8 @@ object AutopilotCatalog {
     /** Chips shown when the command is not understood. */
     val exampleCommands = listOf("mở ghép đôi", "thích người này", "lướt 2 người")
 
-    val NAVIGATE_DESCRIPTION = "Mở một màn hình của ứng dụng Homie."
+    val NAVIGATE_DESCRIPTION = "Mở một màn hình của ứng dụng Homie. Chỉ dùng khi người dùng nói tên màn hình đó; " +
+        "không dùng để chuyển tab (dùng select_tab)."
     val ANSWER_DESCRIPTION = "Trả lời ngắn bằng văn bản khi người dùng hỏi mà không cần mở màn hình nào."
 
     /** [SYSTEM_INSTRUCTION] plus today's date, so "ngày mai" can become a dd/MM/yyyy date. */
@@ -70,6 +72,15 @@ object AutopilotCatalog {
         append("có thể kèm navigate tới màn liên quan, nhưng không bao giờ dùng navigate thay cho việc phải làm. ")
         append("matching_action (nhắn tin, hẹn xem phòng ngày dd/MM/yyyy giờ HH:mm, đánh giá 1-5 sao, huỷ ghép đôi, chấp nhận hoặc từ chối lời mời với một người; ")
         append("app tự hiện thẻ xác nhận, bạn không cần hỏi lại; chỉ gọi khi đủ nội dung). ")
+        append("select_tab (chuyển tab trong màn có tab: ${TabCatalog.tabs.joinToString("; ") { "${it.id} = ${TabCatalog.screenLabel(it)} / ${it.label}" }}; ")
+        append("«chuyển qua tab đã gửi» là select_tab matches_sent, không phải navigate), ")
+        append("save_listing (lưu hoặc bỏ lưu tin đang mở; chỉ dùng khi đang xem một tin), ")
+        append("create_listing (đăng tin phòng từ mô tả: quận, giá, diện tích, loại, tiện ích; thiếu quận/giá/diện tích thì không đoán, app sẽ hỏi; ")
+        append("as_draft=true khi người dùng nói nháp; app không chọn ảnh), edit_listing (đổi giá, tiêu đề, trạng thái tin của chính mình), ")
+        append("edit_profile (đổi tên hiển thị, giới thiệu bản thân, trường/công ty, sở thích, giới tính, ngân sách, quận ưa thích; ")
+        append("create_listing, edit_listing, edit_profile hiện thẻ xác nhận, bạn không cần hỏi lại). ")
+        append("navigate luôn kèm target = đúng cụm từ người dùng gõ chỉ màn hình đó. Không bao giờ chọn màn hình khác với điều người dùng nói. ")
+        append("Không có hàm gọi điện: việc gọi điện dùng cannot_do. ")
         append("Tuyệt đối không gọi hàm nào cho việc xoá tài khoản, thanh toán, đổi mật khẩu: không làm gì cả. ")
         append("Hiểu cả tiếng Việt không dấu. ")
         append("Dùng answer cho câu hỏi không cần thao tác. Không bao giờ bịa ra màn hình ngoài danh sách sau: ")

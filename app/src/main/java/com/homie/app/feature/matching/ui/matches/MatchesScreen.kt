@@ -61,12 +61,16 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.matching.data.MatchItem
 import com.homie.app.feature.matching.data.MatchRequestItem
 import com.homie.app.feature.matching.data.RequestStatus
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
 fun MatchesAndRequestsScreen(onNavigate: (String) -> Unit) {
     val viewModel: MatchesViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    AutopilotTabsHook(HomieRoutes.MATCHES_AND_REQUESTS, !state.isLoading, state.selectedTab.name.lowercase()) {
+        viewModel.selectTab(MatchesTab.valueOf(it.uppercase()))
+    }
     MatchesContent(
         state = state,
         onSelectTab = viewModel::selectTab,

@@ -17,11 +17,11 @@ class GeminiRestAutopilotPlannerTest {
     private fun call(name: String, args: String) = """{"functionCall":{"name":"$name","args":$args}}"""
 
     @Test
-    fun bodyDeclaresTheNineFunctionsWithScreenEnumAndNoKey() {
+    fun bodyDeclaresTheFunctionsWithScreenEnumAndNoKey() {
         val body = GeminiRestAutopilotPlanner.requestBody("mở lịch hẹn")
         val json = JSONObject(body)
         val declarations = json.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations")
-        assertEquals(listOf("navigate", "answer", "explorer_action", "scroll", "go_back", "set_setting", "search_rooms", "matching_action", "cannot_do"), (0 until declarations.length()).map { declarations.getJSONObject(it).getString("name") })
+        assertEquals(listOf("navigate", "answer", "explorer_action", "scroll", "go_back", "set_setting", "search_rooms", "matching_action", "select_tab", "save_listing", "create_listing", "edit_listing", "edit_profile", "cannot_do"), (0 until declarations.length()).map { declarations.getJSONObject(it).getString("name") })
         val enum = declarations.getJSONObject(0).getJSONObject("parameters").getJSONObject("properties")
             .getJSONObject("screen").getJSONArray("enum")
         assertEquals(21, enum.length())

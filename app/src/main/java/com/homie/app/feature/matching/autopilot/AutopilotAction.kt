@@ -7,7 +7,7 @@ enum class ScrollDirection { UP, DOWN }
 /** One step of an autopilot plan, already checked against the catalog. */
 sealed interface AutopilotAction {
     /** Opens the screen [screenId] (a catalog id) at [route]; [label] is its Vietnamese name. */
-    data class Navigate(val screenId: String, val route: String, val label: String) : AutopilotAction
+    data class Navigate(val screenId: String, val route: String, val label: String, val asked: String? = null) : AutopilotAction
 
     /** A short text answer; changes no screen. */
     data class Answer(val text: String) : AutopilotAction
@@ -27,6 +27,9 @@ sealed interface AutopilotAction {
     /** A write to Matching data; runs only after the user taps Gửi on a confirmation card. */
     data class Heavy(val request: HeavyRequest) : AutopilotAction
 
+    /** A write of the user's own listing or profile; runs only after the user taps Gửi on a confirmation card. */
+    data class Draft(val request: DraftRequest) : AutopilotAction
+
     /** The user asked to do something no tool can do ([what], Vietnamese); said honestly, never shown as done. */
     data class Unsupported(val what: String) : AutopilotAction
 
@@ -41,6 +44,11 @@ fun AutopilotAction.title(): String = when (this) {
     is AutopilotAction.Rejected -> "Bước không hợp lệ"
     is AutopilotAction.Screen -> command.title()
     is AutopilotAction.Heavy -> request.card(request.person).first
+    is AutopilotAction.Draft -> when (request) {
+        is DraftRequest.CreateListing -> if (request.asDraft) "Lưu nháp tin đăng" else "Đăng tin"
+        is DraftRequest.EditListing -> "Sửa tin đăng"
+        is DraftRequest.EditProfile -> "Cập nhật hồ sơ"
+    }
     is AutopilotAction.Unsupported -> "Chưa làm được: $what"
     is AutopilotAction.ExplorerAct -> when (kind) {
         ExplorerKind.LIKE -> "Thích người này"
@@ -86,4 +94,6 @@ fun ScreenCommand.title(): String = when (this) {
         else -> "Tắt ${key.label}"
     }
     is ScreenCommand.SearchRooms -> "Tìm phòng theo bộ lọc"
+    is ScreenCommand.SelectTab -> "Chuyển sang tab ${tab.label}"
+    is ScreenCommand.SaveListing -> if (save) "Lưu tin này" else "Bỏ lưu tin này"
 }

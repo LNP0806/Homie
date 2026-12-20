@@ -98,6 +98,8 @@ class AutopilotControllerTest {
         return Env(AutopilotController(planner, this, host, bus), host, screen, bus, planner)
     }
 
+    private val ALL_SCREENS = "lịch hẹn, bản đồ, việc nhà, hồ sơ"
+
     private fun nav(id: String) = AutopilotCatalog.find(id)!!.let { AutopilotAction.Navigate(it.id, it.route, it.label) }
     private fun act(kind: ExplorerKind) = AutopilotAction.ExplorerAct(kind)
 
@@ -122,7 +124,7 @@ class AutopilotControllerTest {
     @Test
     fun stopDuringFirstStepNeverRunsSecond() = runTest {
         val e = env(PlanResult.Planned(listOf(nav("appointments"), nav("map"), nav("chores"))))
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         runCurrent()
         e.c.stop()
         advanceUntilIdle()
@@ -134,7 +136,7 @@ class AutopilotControllerTest {
     @Test
     fun touchPausesBeforeSecondStepAndResumeContinues() = runTest {
         val e = env(PlanResult.Planned(listOf(nav("appointments"), nav("map"), nav("chores"))))
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         runCurrent()
         e.c.onUserTouch()
         advanceUntilIdle()
@@ -149,7 +151,7 @@ class AutopilotControllerTest {
     @Test
     fun stopFromPausedReportsStepsDone() = runTest {
         val e = env(PlanResult.Planned(listOf(nav("appointments"), nav("map"), nav("chores"))))
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         runCurrent()
         e.c.onUserTouch()
         advanceUntilIdle()
@@ -163,7 +165,7 @@ class AutopilotControllerTest {
     fun touchWhileNotRunningDoesNotPauseLaterMessage() = runTest {
         val e = env(PlanResult.Planned(listOf(nav("appointments"), nav("map"))))
         e.c.onUserTouch()
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         advanceUntilIdle()
         assertEquals(AutopilotRun.Idle, e.c.run.value)
         assertEquals(2, e.host.visited.size)
@@ -172,7 +174,7 @@ class AutopilotControllerTest {
     @Test
     fun assistantScrollDoesNotPause() = runTest {
         val e = env(PlanResult.Planned(listOf(AutopilotAction.Scroll(ScrollDirection.DOWN), nav("my_profile"))))
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         runCurrent()
         // the injected gesture reaches the touch observer while the scroll step is running
         e.c.onUserTouch(e.host.injectedDownTime)
@@ -187,11 +189,11 @@ class AutopilotControllerTest {
     fun rejectedStepStopsTheRest() = runTest {
         val steps = listOf(nav("appointments"), AutopilotAction.Rejected("admin_dashboard", AutopilotCatalog.REJECTED_REASON), nav("map"))
         val e = env(PlanResult.Planned(steps))
-        e.c.send("x")
+        e.c.send(ALL_SCREENS)
         advanceUntilIdle()
         assertEquals(listOf(nav("appointments").route), e.host.visited)
         assertEquals(
-            listOf("x", "✓ Mở Lịch hẹn", "Bước không hợp lệ", "Đã dừng ở bước 2/3: Mình chưa thể mở màn này."),
+            listOf(ALL_SCREENS, "✓ Mở Lịch hẹn", "Bước không hợp lệ", "Đã dừng ở bước 2/3: Mình chưa thể mở màn này."),
             e.texts
         )
     }

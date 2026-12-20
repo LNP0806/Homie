@@ -12,7 +12,9 @@ object AutopilotCallMapper {
                 AutopilotCatalog.FUNCTION_NAVIGATE -> {
                     val id = call.args[AutopilotCatalog.ARG_SCREEN]
                     listOf(
-                        AutopilotCatalog.find(id)?.let { AutopilotAction.Navigate(it.id, it.route, it.label) }
+                        AutopilotCatalog.find(id)?.let {
+                            AutopilotAction.Navigate(it.id, it.route, it.label, call.args[AutopilotCatalog.ARG_TARGET]?.trim()?.takeIf { t -> t.isNotEmpty() })
+                        }
                             ?: AutopilotAction.Rejected(id?.takeIf { it.isNotBlank() } ?: call.name, AutopilotCatalog.REJECTED_REASON)
                     )
                 }
@@ -27,6 +29,19 @@ object AutopilotCallMapper {
                 AutopilotTools.SET_SETTING -> listOf(settingStep(call))
                 AutopilotTools.SEARCH_ROOMS -> listOf(searchStep(call))
                 AutopilotTools.MATCHING_ACTION -> listOf(heavyStep(call))
+                AutopilotTools.SELECT_TAB -> listOf(
+                    TabCatalog.find(call.args[AutopilotTools.ARG_TAB])?.let { AutopilotAction.Screen(ScreenCommand.SelectTab(it)) } ?: rejectedStep(call.name)
+                )
+                AutopilotTools.SAVE_LISTING -> listOf(
+                    when (call.args[AutopilotTools.ARG_ACTION]?.trim()) {
+                        "save" -> AutopilotAction.Screen(ScreenCommand.SaveListing(true))
+                        "unsave" -> AutopilotAction.Screen(ScreenCommand.SaveListing(false))
+                        else -> rejectedStep(call.name)
+                    }
+                )
+                AutopilotTools.CREATE_LISTING -> listOf(DraftMapper.createListing(call.args))
+                AutopilotTools.EDIT_LISTING -> listOf(DraftMapper.editListing(call.args))
+                AutopilotTools.EDIT_PROFILE -> listOf(DraftMapper.editProfile(call.args))
                 AutopilotTools.CANNOT_DO -> listOf(
                     call.args[AutopilotTools.ARG_WHAT]?.trim()?.takeIf { it.isNotEmpty() }?.let(AutopilotAction::Unsupported)
                         ?: AutopilotAction.Unsupported(DEFAULT_WHAT)

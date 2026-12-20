@@ -65,12 +65,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
 fun HomeFeedScreen(onNavigate: (String) -> Unit) {
     val viewModel: HomeFeedViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    AutopilotTabsHook(HomieRoutes.HOME_FEED, !state.isLoading, state.selectedType, viewModel::selectType)
     HomeFeedContent(
         state = state,
         onSelectType = viewModel::selectType,

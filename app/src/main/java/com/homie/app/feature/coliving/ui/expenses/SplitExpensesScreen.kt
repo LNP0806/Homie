@@ -71,6 +71,8 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.data.ExpenseCategory
 import com.homie.app.feature.coliving.data.SplitType
 import com.homie.app.feature.coliving.domain.DebtTransfer
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
+import com.homie.app.navigation.HomieRoutes
 
 private enum class ExpensesTab(val label: String) {
     LIST("Khoản chi"),
@@ -113,6 +115,9 @@ internal fun SplitExpensesContent(
     onRetry: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(ExpensesTab.LIST) }
+    AutopilotTabsHook(HomieRoutes.SPLIT_EXPENSES, !state.isLoading && state.household != null, selectedTab.name.lowercase()) {
+        selectedTab = ExpensesTab.valueOf(it.uppercase())
+    }
     var deletingExpense by remember { mutableStateOf<SharedExpense?>(null) }
     var settlingTransfer by remember { mutableStateOf<DebtTransfer?>(null) }
 

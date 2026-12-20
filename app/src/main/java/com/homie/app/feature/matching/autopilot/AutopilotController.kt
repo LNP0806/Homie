@@ -44,6 +44,7 @@ class AutopilotController(
     private val host: AutopilotHost,
     private val bus: AutopilotCommandBus,
     private val gateway: MatchingGateway = NoMatchingGateway,
+    private val drafts: DraftGateway = NoDraftGateway,
     private val stepGapMs: Long = STEP_GAP_MS,
     private val undoWindowMs: Long = UNDO_WINDOW_MS
 ) {
@@ -59,10 +60,11 @@ class AutopilotController(
     /** [inverse] puts a screen setting back; null for a card swipe, which is undone through the Ghép đôi screen. */
     private class UndoToken(val entryId: Long, val name: String, val topCard: String?, val inverse: (() -> Unit)? = null)
 
-    /** A heavy action drafted on a card, kept until the user taps Gửi or Hủy. */
-    private class PendingHeavy(val request: HeavyRequest, val person: PersonRef)
+    /** The write behind a confirmation card, kept until the user taps Gửi or Hủy; nothing runs before then. */
+    private val pendingHeavy = mutableMapOf<Long, suspend () -> GatewayResult>()
 
-    private val pendingHeavy = mutableMapOf<Long, PendingHeavy>()
+    /** The text the current run was started with; steps are checked against it so a wrong guess is never shown as done. */
+    private var currentCommand = ""
 
     /** Set by a step that ended the run by asking the user something (a card or a "which one?" question). */
     private var haltedByQuestion = false
@@ -106,6 +108,7 @@ class AutopilotController(
         if (command.isEmpty() || _run.value.isBusy) return
         pauseRequested = false
         val mine = ++generation
+        currentCommand = command
         add { ChatEntry.User(it, command) }
         if (ForbiddenZone.matches(command)) {
             reply(ForbiddenZone.REFUSAL, mood = RobotMood.ERROR)
@@ -188,7 +191,7 @@ class AutopilotController(
         if (state != ConfirmState.PENDING && state != ConfirmState.FAILED) return
         updateEntry(entryId) { (it as ChatEntry.Confirm).copy(state = ConfirmState.SENDING, note = "") }
         scope.launch {
-            val result = withContext(NonCancellable) { gateway.execute(heavy.request, heavy.person) }
+            val result = withContext(NonCancellable) { heavy() }
             when (result) {
                 is GatewayResult.Done -> {
                     pendingHeavy.remove(entryId)
@@ -232,9 +235,12 @@ class AutopilotController(
 
     /** Label of the last screen the current run opened, so an unsupported ask can say "đã mở X nhưng chưa…". */
     private var lastOpened: String? = null
+    private var relatedNavigation = false
 
     private suspend fun onPlanned(steps: List<AutopilotAction>) {
         lastOpened = null
+        // a screen opened beside an "I cannot do that" step is announced as such ("đã mở X nhưng chưa…"), so it needs no match
+        relatedNavigation = steps.any { it is AutopilotAction.Unsupported }
         haltedByQuestion = false
         if (steps.all { it is AutopilotAction.Answer }) {
             reply(steps.joinToString("\n") { (it as AutopilotAction.Answer).text }, mood = RobotMood.DONE)
@@ -278,6 +284,13 @@ class AutopilotController(
     private suspend fun runStep(step: AutopilotAction): String? {
         when (step) {
             is AutopilotAction.Navigate -> {
+                val screen = AutopilotCatalog.find(step.screenId)
+                if (screen != null && !relatedNavigation && !RequestCheck.screenAsked(screen, step.asked ?: currentCommand)) {
+                    // the model's pick does not match what was asked: open nothing and say so
+                    add { ChatEntry.Assistant(it, notSureWhich(step.label), listOf(ChatChip("Mở ${step.label}"))) }
+                    haltedByQuestion = true
+                    return null
+                }
                 if (step.screenId == "ai_assistant") {
                     add { ChatEntry.Step(it, "✓ Đang mở trò chuyện") }
                 } else {
@@ -292,6 +305,7 @@ class AutopilotController(
             }
             is AutopilotAction.Screen -> return runScreenStep(step.command)
             is AutopilotAction.Heavy -> return runHeavyStep(step.request)
+            is AutopilotAction.Draft -> return runDraftStep(step.request)
             is AutopilotAction.Answer -> add { ChatEntry.Assistant(it, step.text) }
             is AutopilotAction.Rejected -> {
                 add { ChatEntry.Step(it, "Bước không hợp lệ") }
@@ -359,15 +373,38 @@ class AutopilotController(
             is PersonResolver.Resolution.One -> {
                 val (title, body) = request.card(found.person.name)
                 val id = add { ChatEntry.Confirm(it, title, body) }
-                pendingHeavy[id] = PendingHeavy(request, found.person)
+                val person = found.person
+                pendingHeavy[id] = { gateway.execute(request, person) }
             }
         }
         haltedByQuestion = true
         return null
     }
 
+    /** Shows a card for a write of the user's own listing or profile; nothing is written until Gửi. */
+    private suspend fun runDraftStep(request: DraftRequest): String? {
+        when (val prep = drafts.prepare(request)) {
+            is DraftPrep.Card -> {
+                val id = add { ChatEntry.Confirm(it, prep.title, prep.body) }
+                pendingHeavy[id] = prep.send
+            }
+            is DraftPrep.Ask -> add { ChatEntry.Assistant(it, prep.text, prep.chips) }
+        }
+        haltedByQuestion = true
+        return null
+    }
+
+    private fun notSureWhich(label: String) =
+        "Mình chưa chắc «$label» là màn bạn cần nên chưa mở gì cả. Nếu đúng, bấm gợi ý bên dưới, hoặc nói rõ màn hình bạn muốn."
+
     /** Opens the command's screen if needed, waits for it, and records the line only after the screen confirmed the change. */
     private suspend fun runScreenStep(command: ScreenCommand): String? {
+        if (command is ScreenCommand.SelectTab && !RequestCheck.tabAsked(command.tab, currentCommand)) {
+            add { ChatEntry.Assistant(it, "Mình chưa chắc bạn muốn tab «${command.tab.label}» nên chưa chuyển. Nếu đúng, bấm gợi ý bên dưới.", listOf(ChatChip("Chuyển sang tab ${command.tab.label}"))) }
+            haltedByQuestion = true
+            return null
+        }
+        if (command is ScreenCommand.SaveListing && host.currentRoute() != command.route) return OPEN_LISTING_FIRST
         if (host.currentRoute() != command.route) {
             host.navigate(command.route)
             lastOpened = AutopilotCatalog.screens.firstOrNull { it.route == command.route }?.label
@@ -478,6 +515,7 @@ class AutopilotController(
         const val NOT_READY = "Màn Ghép đôi chưa sẵn sàng"
         const val BAD_APPOINTMENT_TIME = "Ngày giờ hẹn chưa hợp lệ hoặc đã qua (dd/MM/yyyy, HH:mm)."
         const val SCREEN_NOT_READY = "Màn hình chưa sẵn sàng, thử lại nhé."
+        const val OPEN_LISTING_FIRST = "Bạn mở tin muốn lưu trước nhé, mình chưa tự chọn tin được."
         const val CANNOT_SCROLL = "Không cuộn được màn này."
     }
 }

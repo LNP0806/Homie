@@ -66,12 +66,16 @@ import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingStatusBadge
 import com.homie.app.feature.listings.ui.common.ListingTypeBadge
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
 fun MyAndSavedListingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val viewModel: MyAndSavedListingsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    AutopilotTabsHook(HomieRoutes.MY_AND_SAVED_LISTINGS, !state.isLoading, state.selectedTab.name.lowercase()) {
+        viewModel.selectTab(MySavedMainTab.valueOf(it.uppercase()))
+    }
 
     MyAndSavedListingsContent(
         state = state,

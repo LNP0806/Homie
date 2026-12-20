@@ -24,6 +24,12 @@ object AutopilotTools {
     const val SET_SETTING = "set_setting"
     const val SEARCH_ROOMS = "search_rooms"
     const val CANNOT_DO = "cannot_do"
+    const val SELECT_TAB = "select_tab"
+    const val SAVE_LISTING = "save_listing"
+    const val CREATE_LISTING = "create_listing"
+    const val EDIT_LISTING = "edit_listing"
+    const val EDIT_PROFILE = "edit_profile"
+    const val ARG_TAB = "tab"
     const val MATCHING_ACTION = "matching_action"
     const val ARG_KIND = "kind"
     const val ARG_PERSON = "person"
@@ -59,7 +65,8 @@ object AutopilotTools {
                     AutopilotCatalog.ARG_SCREEN,
                     "Mã màn hình cần mở.",
                     enumValues = AutopilotCatalog.screens.map { it.id }
-                )
+                ),
+                ToolParam(AutopilotCatalog.ARG_TARGET, "Đúng cụm từ người dùng gõ để chỉ màn hình đó.")
             )
         ),
         ToolSpec(
@@ -122,8 +129,58 @@ object AutopilotTools {
             )
         ),
         ToolSpec(
+            SELECT_TAB,
+            "Chuyển sang một tab trong màn hình có tab (Nhắn tin, Khám phá, Tin của tôi & đã lưu, Chia chi phí, Việc nhà, Phòng chung, Báo cáo & lịch sử).",
+            listOf(ToolParam(ARG_TAB, "Tab cần chọn.", enumValues = TabCatalog.tabs.map { it.id }))
+        ),
+        ToolSpec(
+            SAVE_LISTING,
+            "Lưu hoặc bỏ lưu tin đăng đang mở trên màn chi tiết tin.",
+            listOf(ToolParam(ARG_ACTION, "save = lưu, unsave = bỏ lưu.", enumValues = listOf("save", "unsave")))
+        ),
+        ToolSpec(
+            CREATE_LISTING,
+            "Đăng tin phòng mới từ mô tả của người dùng. App hiện thẻ xác nhận, chưa đăng gì cho đến khi người dùng bấm Gửi. Không chọn ảnh.",
+            listOf(
+                ToolParam(DraftMapper.ARG_DISTRICT, "Quận/khu vực, ví dụ Quận 3."),
+                ToolParam(DraftMapper.ARG_PRICE, "Giá thuê mỗi tháng như người dùng nói (3 triệu, 3tr, 3000000)."),
+                ToolParam(DraftMapper.ARG_AREA, "Diện tích m², số nguyên hoặc thập phân.", integer = true),
+                ToolParam(DraftMapper.ARG_TITLE, "Tiêu đề nếu người dùng đặt.", required = false),
+                ToolParam(DraftMapper.ARG_ROOM_TYPE, "Loại chỗ ở.", enumValues = ListingCatalog.roomTypes.map { it.first }, required = false),
+                ToolParam(DraftMapper.ARG_AMENITIES, "Tiện ích, cách nhau bằng dấu phẩy, ví dụ Máy lạnh, Wifi.", required = false),
+                ToolParam(DraftMapper.ARG_ADDRESS, "Địa chỉ cụ thể nếu có.", required = false),
+                ToolParam(DraftMapper.ARG_DESCRIPTION, "Mô tả thêm nếu có.", required = false),
+                ToolParam(DraftMapper.ARG_LISTING_TYPE, "has_room = có phòng tìm người (mặc định), seeking_room = đang tìm phòng.", enumValues = listOf("has_room", "seeking_room"), required = false),
+                ToolParam(DraftMapper.ARG_DRAFT, "true khi người dùng muốn lưu nháp thay vì đăng.", enumValues = listOf("true", "false"), required = false)
+            )
+        ),
+        ToolSpec(
+            EDIT_LISTING,
+            "Sửa tin đăng của chính người dùng: giá, tiêu đề hoặc trạng thái. App hiện thẻ xác nhận trước khi lưu.",
+            listOf(
+                ToolParam(DraftMapper.ARG_LISTING, "Tiêu đề (hoặc một phần) của tin cần sửa; bỏ trống nếu người dùng chỉ có một tin.", required = false),
+                ToolParam(DraftMapper.ARG_PRICE, "Giá mới mỗi tháng như người dùng nói.", required = false),
+                ToolParam(DraftMapper.ARG_NEW_TITLE, "Tiêu đề mới.", required = false),
+                ToolParam(DraftMapper.ARG_STATUS, "Trạng thái mới: active = đang đăng, hidden = ẩn, matched = đã tìm được người, draft = nháp.", enumValues = listingStatusIds, required = false)
+            )
+        ),
+        ToolSpec(
+            EDIT_PROFILE,
+            "Sửa hồ sơ của chính người dùng. Chỉ truyền các trường họ muốn đổi. App hiện thẻ xác nhận trước khi lưu.",
+            listOf(
+                ToolParam(DraftMapper.ARG_NAME, "Tên hiển thị mới.", required = false),
+                ToolParam(DraftMapper.ARG_BIO, "Giới thiệu bản thân mới.", required = false),
+                ToolParam(DraftMapper.ARG_SCHOOL, "Trường hoặc nơi làm việc.", required = false),
+                ToolParam(DraftMapper.ARG_HOBBIES, "Sở thích, cách nhau bằng dấu phẩy.", required = false),
+                ToolParam(DraftMapper.ARG_GENDER, "Giới tính.", enumValues = listOf("male", "female", "other"), required = false),
+                ToolParam(DraftMapper.ARG_MIN_BUDGET, "Ngân sách thấp nhất mỗi tháng như người dùng nói.", required = false),
+                ToolParam(DraftMapper.ARG_MAX_BUDGET, "Ngân sách cao nhất mỗi tháng như người dùng nói.", required = false),
+                ToolParam(DraftMapper.ARG_DISTRICTS, "Quận ưa thích, cách nhau bằng dấu phẩy.", required = false)
+            )
+        ),
+        ToolSpec(
             CANNOT_DO,
-            "Người dùng nhờ LÀM một việc mà không hàm nào làm được. Dùng hàm này thay vì navigate; không bịa là đã làm.",
+            "Người dùng nhờ LÀM một việc mà không hàm nào làm được (gọi điện, chọn ảnh, xác minh danh tính…). Dùng hàm này thay vì navigate; không bịa là đã làm.",
             listOf(ToolParam(ARG_WHAT, "Việc đó, ngắn gọn, bắt đầu bằng động từ tiếng Việt (ví dụ: đổi tên hiển thị)."))
         )
     )

@@ -50,6 +50,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +90,8 @@ import com.homie.app.feature.listings.ui.common.ListingTypeBadge
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
 import com.homie.app.feature.listings.ui.common.ScamWarningBanner
 import com.homie.app.feature.listings.ui.common.VerifiedInlineBadge
+import com.homie.app.feature.matching.autopilot.ListingSaveHandler
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -99,6 +103,19 @@ fun ListingDetailScreen(
     val viewModel: ListingDetailViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val bus = LocalAutopilotCommandBus.current
+    val savedNow by rememberUpdatedState(state.item?.isSaved == true)
+    val readyNow by rememberUpdatedState(state.item != null)
+    // While composed, the chat autopilot may save or unsave this listing through the same toggle the bookmark uses.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.registerScreen(
+            owner,
+            HomieRoutes.LISTING_DETAIL,
+            ListingSaveHandler(ready = { readyNow }, isSaved = { savedNow }, toggle = viewModel::toggleSave)
+        )
+        onDispose { bus?.unregisterScreen(owner) }
+    }
 
     ListingDetailContent(
         state = state,

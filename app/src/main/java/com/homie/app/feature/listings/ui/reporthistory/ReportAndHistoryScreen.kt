@@ -67,6 +67,7 @@ import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
 import com.homie.app.feature.listings.ui.common.ScamWarningBanner
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -76,6 +77,9 @@ fun ReportAndHistoryScreen(
 ) {
     val viewModel: ReportAndHistoryViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    AutopilotTabsHook(HomieRoutes.REPORT_AND_HISTORY, !state.isLoading, state.selectedTab.name.lowercase()) {
+        viewModel.selectTab(ReportHistoryTab.valueOf(it.uppercase()))
+    }
 
     val evidencePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)

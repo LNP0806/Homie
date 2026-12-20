@@ -73,6 +73,8 @@ import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.domain.ChoreLeaderboardEntry
+import com.homie.app.feature.matching.autopilot.AutopilotTabsHook
+import com.homie.app.navigation.HomieRoutes
 
 private enum class ChoresTab(val label: String) {
     SCHEDULE("Lịch tuần"),
@@ -119,6 +121,9 @@ internal fun ChoresContent(
     onRetry: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(ChoresTab.SCHEDULE) }
+    AutopilotTabsHook(HomieRoutes.CHORES, !state.isLoading && state.household != null, selectedTab.name.lowercase()) {
+        selectedTab = ChoresTab.valueOf(it.uppercase())
+    }
     var deletingChore by remember { mutableStateOf<Chore?>(null) }
 
     ColivingScaffold(
