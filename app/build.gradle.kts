@@ -19,7 +19,6 @@ val localProps = Properties().apply {
     }
 }
 
-val mapsApiKey = localProps.getProperty("MAPS_API_KEY", "")
 val geminiApiKey = localProps.getProperty("GEMINI_API_KEY", "")
 // Debug only: run against the local Firebase emulators (demo-homie) instead of FAKE data; release is always false.
 val useFirebaseEmulator = localProps.getProperty("USE_FIREBASE_EMULATOR", "false").trim().toBoolean()
@@ -39,7 +38,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
@@ -119,10 +117,8 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.ai)
 
-    // Google Maps & Location
-    implementation(libs.maps.compose)
-    implementation(libs.play.services.maps)
-    implementation(libs.play.services.location)
+    // OpenStreetMap + CartoDB (100% free, no API key required)
+    implementation(libs.osmdroid.android)
 
     // WebRTC (1-1 voice/video calls)
     implementation(libs.stream.webrtc)
