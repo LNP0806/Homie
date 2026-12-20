@@ -8,51 +8,61 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
-private val LightColorScheme = lightColorScheme(
-    primary = HomieCoral,
-    onPrimary = HomieOnCoral,
-    primaryContainer = HomieCoralContainer,
-    onPrimaryContainer = HomieOnCoralContainer,
-    secondary = HomieTeal,
-    onSecondary = Color.White,
-    secondaryContainer = HomieTealContainer,
-    onSecondaryContainer = HomieOnTealContainer,
-    tertiary = HomieAmber,
-    onTertiary = Color.White,
-    tertiaryContainer = HomieAmberContainer,
-    onTertiaryContainer = HomieOnAmberContainer,
+private val OceanLightColorScheme = lightColorScheme(
+    primary = OceanPrimaryLight,
+    onPrimary = OceanOnPrimaryLight,
+    primaryContainer = OceanPrimaryContainerLight,
+    onPrimaryContainer = OceanOnPrimaryContainerLight,
+    secondary = OceanSecondaryLight,
+    onSecondary = OceanOnSecondaryLight,
+    secondaryContainer = OceanSecondaryContainerLight,
+    onSecondaryContainer = OceanOnSecondaryContainerLight,
+    tertiary = OceanTertiaryLight,
+    onTertiary = OceanOnTertiaryLight,
+    tertiaryContainer = OceanTertiaryContainerLight,
+    onTertiaryContainer = OceanOnTertiaryContainerLight,
     background = LightBackground,
-    surface = LightSurface,
-    surfaceVariant = LightSurfaceVariant,
-    outlineVariant = LightOutlineVariant,
     onBackground = LightOnSurface,
+    surface = LightSurface,
     onSurface = LightOnSurface,
-    onSurfaceVariant = LightOnSurfaceVariant
+    surfaceVariant = LightSurfaceVariant,
+    onSurfaceVariant = LightOnSurfaceVariant,
+    outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
+    error = OceanErrorLight,
+    onError = OceanOnErrorLight,
+    errorContainer = OceanErrorContainerLight,
+    onErrorContainer = OceanOnErrorContainerLight
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = HomieCoralDark,
-    onPrimary = Color(0xFF5E1200),
-    primaryContainer = Color(0xFF7D220D),
-    onPrimaryContainer = HomieCoralContainer,
-    secondary = HomieTealDark,
-    onSecondary = Color(0xFF003737),
-    secondaryContainer = Color(0xFF164747),
-    onSecondaryContainer = HomieTealContainer,
-    tertiary = HomieAmberDark,
-    onTertiary = Color(0xFF472700),
-    tertiaryContainer = Color(0xFF633900),
-    onTertiaryContainer = HomieAmberContainer,
+private val OceanDarkColorScheme = darkColorScheme(
+    primary = OceanPrimaryDark,
+    onPrimary = OceanOnPrimaryDark,
+    primaryContainer = OceanPrimaryContainerDark,
+    onPrimaryContainer = OceanOnPrimaryContainerDark,
+    secondary = OceanSecondaryDark,
+    onSecondary = OceanOnSecondaryDark,
+    secondaryContainer = OceanSecondaryContainerDark,
+    onSecondaryContainer = OceanOnSecondaryContainerDark,
+    tertiary = OceanTertiaryDark,
+    onTertiary = OceanOnTertiaryDark,
+    tertiaryContainer = OceanTertiaryContainerDark,
+    onTertiaryContainer = OceanOnTertiaryContainerDark,
     background = DarkBackground,
-    surface = DarkSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    outlineVariant = DarkOutlineVariant,
     onBackground = DarkOnSurface,
+    surface = DarkSurface,
     onSurface = DarkOnSurface,
-    onSurfaceVariant = DarkOnSurfaceVariant
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
+    error = OceanErrorDark,
+    onError = OceanOnErrorDark,
+    errorContainer = OceanErrorContainerDark,
+    onErrorContainer = OceanOnErrorContainerDark
 )
 
 @Composable
@@ -66,13 +76,17 @@ fun HomieTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        darkTheme -> OceanDarkColorScheme
+        else -> OceanLightColorScheme
     }
+    val tokens = if (darkTheme) DarkHomieTokens else LightHomieTokens
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = HomieTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalHomieTokens provides tokens) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = HomieTypography,
+            shapes = HomieShapes,
+            content = content
+        )
+    }
 }

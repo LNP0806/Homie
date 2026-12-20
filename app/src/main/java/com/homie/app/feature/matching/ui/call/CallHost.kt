@@ -1,31 +1,42 @@
 package com.homie.app.feature.matching.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homie.app.core.ui.theme.HomieTheme
+import com.homie.app.feature.matching.call.CallSession
 import com.homie.app.feature.matching.call.CallState
-import com.homie.app.feature.matching.call.CallType
 import com.homie.app.feature.matching.call.formatDuration
 import kotlinx.coroutines.delay
 
@@ -65,7 +76,7 @@ fun CallHost(currentRoute: String?, callRoute: String, openCall: () -> Unit, mod
 @Composable
 fun IncomingCallScreen(
     viewModel: CallViewModel,
-    session: com.homie.app.feature.matching.call.CallSession,
+    session: CallSession,
     autoAnswer: Boolean = false
 ) {
     BackHandler(enabled = true) { /* Prevent Back from popping underlying routes while ringing. */ }
@@ -86,7 +97,7 @@ fun IncomingCallScreen(
     )
 }
 
-/** "Đang trong cuộc gọi · 02:10 – Quay lại" shown on app screens while a call runs outside the call screen. */
+/** Sleek Ocean Teal floating glass pill: "Đang trong cuộc gọi · 02:10 – Quay lại". */
 @Composable
 fun InCallBar(
     onReturn: () -> Unit,
@@ -108,15 +119,60 @@ fun InCallBar(
         connectedAt != null -> "Đang trong cuộc gọi · ${formatDuration(elapsed)} – Quay lại"
         else -> "Đang trong cuộc gọi · Quay lại"
     }
-    val rowModifier = if (applyNavBarPadding) {
-        Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)
-    } else {
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-    }
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = modifier.fillMaxWidth().clickable(onClick = onReturn)) {
-        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Call, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-            Text(text, modifier = Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.labelLarge)
+    val tokens = HomieTheme.tokens
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (applyNavBarPadding) Modifier.navigationBarsPadding() else Modifier)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = tokens.accentEnd,
+                    spotColor = tokens.accentEnd
+                )
+                .clip(CircleShape)
+                .background(tokens.accentGradient)
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .clickable(role = Role.Button, onClick = onReturn)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Call,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = text,
+                modifier = Modifier.weight(1f),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

@@ -1,38 +1,42 @@
 package com.homie.app.feature.identity.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.StarRate
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.StarRate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,23 +50,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.model.LifestyleProfile
+import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.ErrorState
-import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
-import com.homie.app.feature.identity.ui.common.IdentityScaffold
-import com.homie.app.feature.identity.ui.common.StaticTagPill
-import com.homie.app.feature.identity.ui.common.VerificationBadgeChip
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieDestructiveButton
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieStatusPill
+import com.homie.app.core.ui.designsystem.HomieVerificationBadge
+import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.identity.ui.common.formatVndMillions
 import com.homie.app.feature.identity.ui.compatibility.UserProfileCompatibilityUiState
 import com.homie.app.feature.identity.ui.compatibility.UserProfileCompatibilityViewModel
@@ -122,14 +136,149 @@ internal fun UserProfileCompatibilityContent(
 ) {
     var showBlockDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
-
+    val tokens = HomieTheme.tokens
+    val loadedUser = if (!state.isLoading && state.errorMessage == null && state.breakdown != null) {
+        state.targetUser
+    } else {
+        null
+    }
     val displayName = state.targetUser?.displayName?.ifBlank { "Người dùng Homie" } ?: "Hồ sơ & Tương thích"
 
-    IdentityScaffold(
+    HomieScaffold(
         title = displayName,
+        subtitle = when {
+            state.isOwnProfile && state.targetUser != null -> "Hồ sơ lối sống của bạn"
+            !state.isOwnProfile && state.breakdown != null -> "${state.breakdown.overallScorePercent}% độ hợp lối sống"
+            else -> null
+        },
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack
+        onBack = onBack,
+        bottomBar = {
+            if (loadedUser != null) {
+                Surface(
+                    color = tokens.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, tokens.glassBorder),
+                    shape = RoundedCornerShape(
+                        topStart = tokens.sheetCornerRadius,
+                        topEnd = tokens.sheetCornerRadius
+                    ),
+                    shadowElevation = if (tokens.isDark) 0.dp else 10.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (state.isOwnProfile) {
+                            HomieGradientButton(
+                                text = "Tìm bạn hợp gu",
+                                onClick = { onNavigate(HomieRoutes.MATCH_EXPLORER) },
+                                modifier = Modifier.weight(1f),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Explore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                            HomieGlassButton(
+                                text = "Sửa lối sống",
+                                onClick = { onNavigate(HomieRoutes.LIFESTYLE_QUIZ) },
+                                modifier = Modifier.weight(1f),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        } else {
+                            HomieGradientButton(
+                                text = if (state.isMatched) "Nhắn tin" else "Ghép đôi để chat",
+                                onClick = { onNavigate(HomieRoutes.chatWith(loadedUser.uid)) },
+                                enabled = state.isMatched && !state.isBlocked,
+                                modifier = Modifier.weight(1f),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                            Surface(
+                                onClick = { showBlockDialog = true },
+                                enabled = !state.isBlocked,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = tokens.glassSurface.copy(alpha = if (state.isBlocked) 0.5f else 1f),
+                                border = BorderStroke(1.dp, tokens.glassBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Block,
+                                        contentDescription = if (state.isBlocked) "Đã chặn" else "Chặn",
+                                        tint = if (state.isBlocked) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = if (state.isBlocked) "Đã chặn" else "Chặn",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (state.isBlocked) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { showReportDialog = true },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Flag,
+                                        contentDescription = "Báo cáo",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = "Báo cáo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     ) { padding ->
         val err = state.errorMessage
         when {
@@ -138,92 +287,83 @@ internal fun UserProfileCompatibilityContent(
             state.targetUser != null && state.breakdown != null -> {
                 val user = state.targetUser
                 val safeName = user.displayName.ifBlank { "Người dùng Homie" }
+                val subline = listOfNotNull(
+                    user.schoolOrCompany.trim().takeIf { it.isNotBlank() },
+                    "Uy tín ${user.trustScore}/5.0"
+                ).joinToString(" • ")
                 val breakdown = state.breakdown
+                val isVerified = user.verificationStatus == VerificationStatus.VERIFIED
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                    // Hero Identity Header Card
+                    HomieGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        elevated = true,
+                        shape = RoundedCornerShape(tokens.heroCornerRadius),
+                        contentPadding = PaddingValues(18.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                if (user.avatarUrl.isNotBlank()) {
-                                    HomieImage(
-                                        model = user.avatarUrl,
-                                        contentDescription = safeName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(60.dp)
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(60.dp)
-                                    ) {
-                                        Column(
-                                            verticalArrangement = Arrangement.Center,
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                safeName.take(1).uppercase(),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
+                                HomieAvatar(
+                                    name = safeName,
+                                    photoUrl = user.avatarUrl.ifBlank { null },
+                                    size = 68.dp,
+                                    showGradientRing = true,
+                                    isVerified = isVerified
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Text(
-                                        safeName,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold
+                                        text = safeName,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    val subline = listOfNotNull(
-                                        user.schoolOrCompany.trim().takeIf { it.isNotBlank() },
-                                        "Uy tín ${user.trustScore}/5.0"
-                                    ).joinToString(" • ")
                                     Text(
-                                        subline,
+                                        text = subline,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                }
-                                if (!state.isOwnProfile) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = "${breakdown.overallScorePercent}%",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                        )
-                                    }
+                                    HomieVerificationBadge(status = user.verificationStatus)
                                 }
                             }
-                            VerificationBadgeChip(status = user.verificationStatus)
                             if (user.bio.isNotBlank()) {
-                                Text(user.bio, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = user.bio,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                             if (user.hobbies.isNotEmpty()) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    user.hobbies.forEach { StaticTagPill(it) }
+                                    user.hobbies.forEach { hobby ->
+                                        HomieGlassPill {
+                                            Text(
+                                                text = hobby,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -235,16 +375,19 @@ internal fun UserProfileCompatibilityContent(
                     if (state.isOwnProfile) {
                         if (myProfile != null) {
                             OwnLifestyleSummaryCard(profile = myProfile)
-                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            HomieGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(18.dp)
+                            ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        "Biểu đồ Radar lối sống của bạn",
+                                        text = "Biểu đồ Radar lối sống của bạn",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     CompatibilityRadarChart(
@@ -256,65 +399,121 @@ internal fun UserProfileCompatibilityContent(
                             }
                             OwnLifestyleMetricsCard(profile = myProfile)
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Button(
-                                onClick = { onNavigate(HomieRoutes.MATCH_EXPLORER) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Explore, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Tìm bạn hợp gu")
-                            }
-                            OutlinedButton(
-                                onClick = { onNavigate(HomieRoutes.LIFESTYLE_QUIZ) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Sửa lối sống")
-                            }
-                        }
                     } else {
                         if (state.isBlocked) {
-                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(tokens.cardCornerRadius),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                            ) {
                                 Text(
                                     text = "Bạn đã chặn người dùng này. Vào Cài đặt & Quyền riêng tư để bỏ chặn nếu muốn tương tác lại.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.padding(16.dp)
                                 )
                             }
                         }
 
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                        // Circular Ocean Gradient Match Gauge + AI Explanation Card
+                        HomieGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            elevated = true,
+                            contentPadding = PaddingValues(18.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Text(
-                                    "Phân tích tương thích AI",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                OceanMatchGauge(
+                                    scorePercent = breakdown.overallScorePercent,
+                                    modifier = Modifier.size(116.dp)
                                 )
-                                Text(state.explanationText, style = MaterialTheme.typography.bodyMedium)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Phân tích tương thích AI",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        text = state.explanationText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
+                        // Quick Connect & Reviews Action Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (!state.isBlocked && !state.isMatched) {
+                                HomieGradientButton(
+                                    text = if (state.isMatchRequestSent) "Đã gửi yêu cầu ghép" else "Gửi yêu cầu ghép",
+                                    onClick = onSendMatchRequest,
+                                    enabled = !state.isMatchRequestSent && !state.isSubmittingAction,
+                                    loading = state.isSubmittingAction,
+                                    modifier = Modifier.weight(1.3f),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Favorite,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                )
+                            }
+                            HomieGlassButton(
+                                text = "Đánh giá",
+                                onClick = { onNavigate(HomieRoutes.REVIEWS) },
+                                modifier = Modifier.weight(1f),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.StarRate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+
+                        // 7 Lifestyle Comparison Bars
+                        CriteriaBreakdownCard(breakdown = breakdown)
+
+                        // Radar Chart Comparison
                         if (myProfile != null && targetProfile != null) {
-                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            HomieGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(18.dp)
+                            ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
-                                        "Biểu đồ Radar lối sống (Bạn vs $safeName)",
+                                        text = "Biểu đồ Radar lối sống (Bạn vs $safeName)",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     CompatibilityRadarChart(
@@ -322,87 +521,24 @@ internal fun UserProfileCompatibilityContent(
                                         targetProfile = targetProfile,
                                         modifier = Modifier.size(268.dp)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Text(
-                                            "● Bạn",
-                                            color = MaterialTheme.colorScheme.primary,
-                                            style = MaterialTheme.typography.labelMedium
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HomieStatusPill(
+                                            text = "● Bạn",
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
-                                        Text(
-                                            "● $safeName",
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            style = MaterialTheme.typography.labelMedium
+                                        HomieStatusPill(
+                                            text = "● $safeName",
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
                                 }
                             }
                         }
-
-                        CriteriaBreakdownCard(breakdown = breakdown)
-
-                        if (!state.isBlocked && !state.isMatched) {
-                            Button(
-                                onClick = onSendMatchRequest,
-                                enabled = !state.isMatchRequestSent && !state.isSubmittingAction,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Favorite, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(
-                                    if (state.isMatchRequestSent) "Đã gửi yêu cầu ghép" else "Gửi yêu cầu ghép"
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Button(
-                                onClick = { onNavigate(HomieRoutes.chatWith(user.uid)) },
-                                enabled = state.isMatched && !state.isBlocked,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(if (state.isMatched) "Nhắn tin" else "Ghép đôi để chat")
-                            }
-                            OutlinedButton(
-                                onClick = { onNavigate(HomieRoutes.REVIEWS) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.StarRate, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Đánh giá")
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { showBlockDialog = true },
-                                enabled = !state.isBlocked,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Block, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(if (state.isBlocked) "Đã chặn" else "Chặn")
-                            }
-                            OutlinedButton(
-                                onClick = { showReportDialog = true },
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Flag, contentDescription = null)
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Báo cáo")
-                            }
-                        }
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -412,28 +548,36 @@ internal fun UserProfileCompatibilityContent(
         var reason by remember { mutableStateOf("Không phù hợp thói quen sinh hoạt") }
         AlertDialog(
             onDismissRequest = { showBlockDialog = false },
-            title = { Text("Chặn người dùng này?") },
+            shape = RoundedCornerShape(tokens.sheetCornerRadius),
+            containerColor = tokens.glassSurfaceElevated,
+            title = {
+                Text(
+                    text = "Chặn người dùng này?",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
-                OutlinedTextField(
+                HomieGlassTextField(
                     value = reason,
                     onValueChange = { reason = it },
-                    label = { Text("Lý do chặn") },
-                    singleLine = true,
-                    isError = reason.isBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Lý do chặn",
+                    isError = reason.isBlank()
                 )
             },
             confirmButton = {
-                Button(
+                HomieDestructiveButton(
+                    text = "Xác nhận chặn",
                     enabled = reason.isNotBlank(),
                     onClick = {
                         onBlockUser(reason.trim())
                         showBlockDialog = false
                     }
-                ) { Text("Xác nhận chặn") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showBlockDialog = false }) { Text("Hủy") }
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text("Hủy", style = MaterialTheme.typography.labelLarge)
+                }
             }
         )
     }
@@ -443,38 +587,45 @@ internal fun UserProfileCompatibilityContent(
         var detail by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showReportDialog = false },
-            title = { Text("Báo cáo người dùng") },
+            shape = RoundedCornerShape(tokens.sheetCornerRadius),
+            containerColor = tokens.glassSurfaceElevated,
+            title = {
+                Text(
+                    text = "Báo cáo người dùng",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomieGlassTextField(
                         value = reason,
                         onValueChange = { reason = it },
-                        label = { Text("Lý do") },
-                        singleLine = true,
-                        isError = reason.isBlank(),
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Lý do",
+                        isError = reason.isBlank()
                     )
-                    OutlinedTextField(
+                    HomieGlassTextField(
                         value = detail,
                         onValueChange = { detail = it },
-                        label = { Text("Mô tả thêm") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Mô tả thêm",
+                        singleLine = false,
+                        minLines = 2
                     )
                 }
             },
             confirmButton = {
-                Button(
+                HomieDestructiveButton(
+                    text = "Gửi báo cáo",
                     enabled = reason.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         onReportUser(reason.trim(), detail.trim())
                         showReportDialog = false
                     }
-                ) { Text("Gửi báo cáo") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showReportDialog = false }) { Text("Hủy") }
+                TextButton(onClick = { showReportDialog = false }) {
+                    Text("Hủy", style = MaterialTheme.typography.labelLarge)
+                }
             }
         )
     }
@@ -492,26 +643,29 @@ private fun OwnLifestyleSummaryCard(profile: LifestyleProfile) {
     } else {
         profile.preferredDistricts.joinToString(", ")
     }
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        elevated = true,
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                "Hồ sơ lối sống của bạn",
+                text = "Hồ sơ lối sống của bạn",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                "Ngân sách: ${formatVndMillions(profile.minBudgetVnd)} – ${formatVndMillions(profile.maxBudgetVnd)} / tháng",
-                style = MaterialTheme.typography.bodyMedium
+                text = "Ngân sách: ${formatVndMillions(profile.minBudgetVnd)} – ${formatVndMillions(profile.maxBudgetVnd)} / tháng",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                "Giới tính bạn ở ghép: $genderLabel",
-                style = MaterialTheme.typography.bodyMedium
+                text = "Giới tính bạn ở ghép: $genderLabel",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                "Khu vực ưu tiên: $districtsLabel",
+                text = "Khu vực ưu tiên: $districtsLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -521,6 +675,7 @@ private fun OwnLifestyleSummaryCard(profile: LifestyleProfile) {
 
 @Composable
 private fun OwnLifestyleMetricsCard(profile: LifestyleProfile) {
+    val tokens = HomieTheme.tokens
     val items = listOf(
         "sleep" to profile.sleepSchedule,
         "cleanliness" to profile.cleanliness,
@@ -530,36 +685,51 @@ private fun OwnLifestyleMetricsCard(profile: LifestyleProfile) {
         "guests" to profile.guestFrequency,
         "noise" to profile.noiseTolerance
     )
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Các chỉ số lối sống của bạn",
+                text = "Các chỉ số lối sống của bạn",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.onSurface
             )
             items.forEach { (key, value) ->
-                val pct = (value.coerceIn(0.0, 1.0) * 100).roundToInt()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val clamped = value.coerceIn(0.0, 1.0)
+                val pct = (clamped * 100).roundToInt()
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(criterionLabel(key), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "$pct%",
+                            text = criterionLabel(key),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "$pct%",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { value.toFloat().coerceIn(0f, 1f) },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                    )
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(clamped.toFloat())
+                                .clip(CircleShape)
+                                .background(tokens.accentGradient)
+                        )
+                    }
                 }
             }
         }
@@ -567,36 +737,128 @@ private fun OwnLifestyleMetricsCard(profile: LifestyleProfile) {
 }
 
 @Composable
-private fun CriteriaBreakdownCard(breakdown: CompatibilityBreakdown) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "Chi tiết theo từng tiêu chí",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+private fun OceanMatchGauge(
+    scorePercent: Int,
+    modifier: Modifier = Modifier
+) {
+    val tokens = HomieTheme.tokens
+    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val animatedSweep by animateFloatAsState(
+        targetValue = (scorePercent.coerceIn(0, 100) / 100f) * 360f,
+        animationSpec = tween(durationMillis = 650),
+        label = "matchGaugeSweep"
+    )
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 11.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val topLeft = Offset(inset, inset)
+
+            // Background track ring
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
+
+            // Ocean Breeze gradient active arc
+            drawArc(
+                brush = Brush.linearGradient(
+                    colors = listOf(tokens.accentStart, tokens.accentEnd),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                ),
+                startAngle = -90f,
+                sweepAngle = animatedSweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$scorePercent%",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "hợp",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun CriteriaBreakdownCard(breakdown: CompatibilityBreakdown) {
+    val tokens = HomieTheme.tokens
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Chi tiết 7 tiêu chí lối sống",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                HomieStatusPill(
+                    text = "${breakdown.criteriaScores.size} tiêu chí",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
             breakdown.criteriaScores.forEach { (key, score) ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val ratio = (score / 100f).coerceIn(0f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(criterionLabel(key), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "$score%",
+                            text = criterionLabel(key),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "$score%",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { (score / 100f).coerceIn(0f, 1f) },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                    )
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(ratio)
+                                .clip(CircleShape)
+                                .background(tokens.accentGradient)
+                        )
+                    }
                 }
             }
         }
@@ -610,7 +872,7 @@ private fun CompatibilityRadarChart(
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.tertiary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelStyle = MaterialTheme.typography.labelSmall.copy(
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -692,12 +954,12 @@ private fun CompatibilityRadarChart(
         }
 
         val pathA = buildPolygon(valuesA)
-        drawPath(pathA, color = primaryColor.copy(alpha = 0.22f))
+        drawPath(pathA, color = primaryColor.copy(alpha = 0.24f))
         drawPath(pathA, color = primaryColor, style = Stroke(width = polyStroke))
 
         if (valuesB != null) {
             val pathB = buildPolygon(valuesB)
-            drawPath(pathB, color = secondaryColor.copy(alpha = 0.20f))
+            drawPath(pathB, color = secondaryColor.copy(alpha = 0.22f))
             drawPath(pathB, color = secondaryColor, style = Stroke(width = polyStroke))
         }
     }

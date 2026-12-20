@@ -1,6 +1,7 @@
 package com.homie.app.feature.matching.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,45 +9,52 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.Alignment
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.model.Review
+import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.matching.data.ReviewItem
 import com.homie.app.feature.matching.data.overallRating
@@ -84,36 +92,48 @@ fun ReviewsContent(
     onMessageShown: () -> Unit
 ) {
     val showFab = !state.isLoading && state.errorMessage == null
-    MatchingScaffold(
+    HomieScaffold(
         title = "Đánh giá & Nhận xét",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         onBack = onBack,
         floatingActionButton = {
             if (showFab) {
-                ExtendedFloatingActionButton(
+                HomieGradientButton(
+                    text = "Viết đánh giá",
                     onClick = onOpenForm,
-                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                    text = { Text("Viết đánh giá") }
+                    shape = CircleShape,
+                    modifier = Modifier.navigationBarsPadding(),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 )
             }
         }
     ) { padding ->
-        Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             val error = state.errorMessage
             when {
                 state.isLoading -> LoadingState()
                 error != null -> ErrorState(error, onRetry)
-                state.reviews.isEmpty() -> EmptyState(message = "Bạn chưa nhận được đánh giá nào")
+                state.reviews.isEmpty() -> EmptyState(
+                    message = "Bạn chưa nhận được đánh giá nào",
+                    icon = Icons.Rounded.StarOutline
+                )
                 else -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "summary") { RatingSummary(state.reviews, state.average) }
                     item(key = "list_header") {
                         Text(
-                            "Nhận xét (${state.reviews.size})",
-                            modifier = Modifier.padding(top = 8.dp),
+                            text = "Nhận xét (${state.reviews.size})",
+                            modifier = Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -143,17 +163,22 @@ private fun Review.ratingFor(criterion: ReviewCriterion): Int = when (criterion)
 private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
     if (reviews.isEmpty()) return
     val overall = average ?: reviews.map { it.review.overallRating() }.average()
-    Card(
+    HomieGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        elevated = true,
+        contentPadding = PaddingValues(20.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(formatRating(overall), style = MaterialTheme.typography.displaySmall)
+                Text(
+                    text = formatRating(overall),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StarRow(overall, starSize = 20)
                     Text(
-                        "${reviews.size} đánh giá",
+                        text = "${reviews.size} đánh giá",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -161,12 +186,21 @@ private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
             }
             ReviewCriterion.entries.forEach { criterion ->
                 val value = reviews.map { it.review.ratingFor(criterion) }.average()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(criterion.label, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = criterion.label,
+                        modifier = Modifier.width(104.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     LinearProgressIndicator(
                         progress = { (value / 5.0).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.tertiary
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeCap = StrokeCap.Round
                     )
                     Text(formatRating(value), style = MaterialTheme.typography.labelLarge)
                 }
@@ -178,17 +212,47 @@ private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
 @Composable
 private fun ReviewCard(item: ReviewItem) {
     val name = item.author?.displayName ?: "Ẩn danh"
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UserAvatar(name, size = 40)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val rating = item.review.overallRating()
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HomieAvatar(
+                    name = name,
+                    photoUrl = item.author?.avatarUrl?.ifBlank { null },
+                    size = 42.dp,
+                    isVerified = item.author?.verificationStatus == VerificationStatus.VERIFIED
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
-                    StarRow(item.review.overallRating())
+                    StarRow(rating)
                 }
-                Text(formatRating(item.review.overallRating()), style = MaterialTheme.typography.titleMedium)
+                HomieStatusPill(
+                    text = formatRating(rating),
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                )
             }
-            if (item.review.comment.isNotBlank()) Text(item.review.comment, style = MaterialTheme.typography.bodyMedium)
+            if (item.review.comment.isNotBlank()) {
+                Text(
+                    text = item.review.comment,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
@@ -204,21 +268,34 @@ private fun WriteReviewDialog(
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val tokens = HomieTheme.tokens
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Viết đánh giá") },
+        shape = RoundedCornerShape(tokens.sheetCornerRadius),
+        containerColor = tokens.glassSurfaceElevated,
+        title = { Text("Viết đánh giá", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (state.partners.isEmpty()) {
-                    Text("Bạn chưa ghép đôi với ai để đánh giá.")
+                    Text(
+                        text = "Bạn chưa ghép đôi với ai để đánh giá.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
                     Text("Đánh giá ai?", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         state.partners.forEach { user ->
-                            FilterChip(
+                            HomieFilterChip(
+                                label = user.displayName,
                                 selected = form.targetUserId == user.uid,
-                                onClick = { onSelectTarget(user.uid) },
-                                label = { Text(user.displayName) }
+                                onClick = { onSelectTarget(user.uid) }
                             )
                         }
                     }
@@ -233,33 +310,56 @@ private fun WriteReviewDialog(
                                         modifier = Modifier.size(40.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (star <= selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                            contentDescription = "${criterion.label} $star sao"
+                                            imageVector = if (star <= selected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                            contentDescription = "${criterion.label} $star sao",
+                                            tint = if (star <= selected) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    OutlinedTextField(form.comment, onCommentChange, label = { Text("Nhận xét (tuỳ chọn)") })
+                    HomieGlassTextField(
+                        value = form.comment,
+                        onValueChange = onCommentChange,
+                        label = "Nhận xét (tuỳ chọn)",
+                        singleLine = false,
+                        minLines = 2
+                    )
                 }
-                form.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                form.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
-        confirmButton = { Button(onClick = onSubmit, enabled = state.partners.isNotEmpty() && form.canSubmit) { Text("Gửi") } },
+        confirmButton = {
+            HomieGradientButton(
+                text = "Gửi",
+                onClick = onSubmit,
+                enabled = state.partners.isNotEmpty() && form.canSubmit
+            )
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )
 }
 
 private fun previewItems() = listOf(
     ReviewItem(
-        Review(id = "1", fromUserId = "demo_trang", targetUserId = DEMO_USER_ID, comment = "Ở chung rất thoải mái.",
-            cleanlinessRating = 5, punctualityRating = 4, respectRating = 5, communicationRating = 5, reliabilityRating = 4),
+        Review(
+            id = "1", fromUserId = "demo_trang", targetUserId = DEMO_USER_ID, comment = "Ở chung rất thoải mái.",
+            cleanlinessRating = 5, punctualityRating = 4, respectRating = 5, communicationRating = 5, reliabilityRating = 4
+        ),
         FakeDataset.users[3]
     ),
     ReviewItem(
-        Review(id = "2", fromUserId = "demo_huy", targetUserId = DEMO_USER_ID, comment = "Hay báo trước khi có khách.",
-            cleanlinessRating = 4, punctualityRating = 4, respectRating = 5, communicationRating = 4, reliabilityRating = 4),
+        Review(
+            id = "2", fromUserId = "demo_huy", targetUserId = DEMO_USER_ID, comment = "Hay báo trước khi có khách.",
+            cleanlinessRating = 4, punctualityRating = 4, respectRating = 5, communicationRating = 4, reliabilityRating = 4
+        ),
         FakeDataset.users[4]
     )
 )
@@ -269,7 +369,7 @@ private fun previewItems() = listOf(
 @Composable
 private fun ReviewsContentPreview() {
     HomieTheme {
-        Surface {
+        HomieAuroraBackground {
             ReviewsContent(
                 state = ReviewsUiState(isLoading = false, reviews = previewItems(), average = 4.5),
                 onBack = {}, onOpenForm = {}, onDismissForm = {}, onSelectTarget = {}, onRate = { _, _ -> },

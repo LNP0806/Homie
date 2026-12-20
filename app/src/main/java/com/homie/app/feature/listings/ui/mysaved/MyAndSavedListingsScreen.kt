@@ -1,44 +1,32 @@
 package com.homie.app.feature.listings.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -58,6 +48,16 @@ import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.EmptyStateAction
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieConfirmDialog
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieSegmentedControl
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.model.ListingWithMeta
@@ -65,7 +65,6 @@ import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingStatusBadge
 import com.homie.app.feature.listings.ui.common.ListingTypeBadge
-import com.homie.app.feature.listings.ui.common.ListingsScaffold
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -120,15 +119,26 @@ internal fun MyAndSavedListingsContent(
 ) {
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var editingNoteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val tokens = HomieTheme.tokens
 
-    ListingsScaffold(
+    HomieScaffold(
         title = "Tin của tôi & Đã lưu",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         onBack = onBack,
-        floatingActionButton = {
-            FloatingActionButton(onClick = onCreateNew) {
-                Icon(Icons.Default.Add, contentDescription = "Tạo tin mới")
+        actions = {
+            HomieIconGlassButton(
+                onClick = onCreateNew,
+                contentDescription = "Tạo tin mới",
+                size = 40.dp,
+                modifier = Modifier.padding(end = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     ) { padding ->
@@ -138,18 +148,17 @@ internal fun MyAndSavedListingsContent(
                 .padding(padding)
         ) {
             val tabIdx = if (state.selectedTab == MySavedMainTab.MY_LISTINGS) 0 else 1
-            PrimaryTabRow(selectedTabIndex = tabIdx) {
-                Tab(
-                    selected = tabIdx == 0,
-                    onClick = { onSelectTab(MySavedMainTab.MY_LISTINGS) },
-                    text = { Text("Tin của tôi (${state.myListings.size})") }
-                )
-                Tab(
-                    selected = tabIdx == 1,
-                    onClick = { onSelectTab(MySavedMainTab.SAVED_LISTINGS) },
-                    text = { Text("Đã lưu (${state.savedListings.size})") }
-                )
-            }
+            HomieSegmentedControl(
+                options = listOf(
+                    "Tin của tôi (${state.myListings.size})",
+                    "Đã lưu (${state.savedListings.size})"
+                ),
+                selectedIndex = tabIdx,
+                onSelect = { index ->
+                    onSelectTab(if (index == 0) MySavedMainTab.MY_LISTINGS else MySavedMainTab.SAVED_LISTINGS)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
 
             when {
                 state.isLoading -> LoadingState()
@@ -181,21 +190,17 @@ internal fun MyAndSavedListingsContent(
     }
 
     pendingDeleteId?.let { targetId ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text("Xóa tin đăng?") },
-            text = { Text("Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa tin đăng này?") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteListing(targetId)
-                        pendingDeleteId = null
-                    }
-                ) { Text("Xóa") }
+        HomieConfirmDialog(
+            title = "Xóa tin đăng?",
+            message = "Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa tin đăng này?",
+            confirmLabel = "Xóa",
+            dismissLabel = "Hủy",
+            isDestructive = true,
+            onConfirm = {
+                onDeleteListing(targetId)
+                pendingDeleteId = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) { Text("Hủy") }
-            }
+            onDismiss = { pendingDeleteId = null }
         )
     }
 
@@ -203,26 +208,32 @@ internal fun MyAndSavedListingsContent(
         var noteText by remember(listingId) { mutableStateOf(currentNote) }
         AlertDialog(
             onDismissRequest = { editingNoteTarget = null },
-            title = { Text("Ghi chú riêng cho tin") },
+            shape = RoundedCornerShape(tokens.sheetCornerRadius),
+            containerColor = tokens.glassSurfaceElevated,
+            title = { Text("Ghi chú riêng cho tin", style = MaterialTheme.typography.titleLarge) },
             text = {
-                OutlinedTextField(
+                HomieGlassTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
-                    label = { Text("Ghi chú (chỉ mình bạn thấy)") },
-                    placeholder = { Text("VD: Gần trường, hẹn xem thứ 7...") },
+                    label = "Ghi chú (chỉ mình bạn thấy)",
+                    placeholder = "VD: Gần trường, hẹn xem thứ 7...",
+                    singleLine = false,
                     minLines = 2
                 )
             },
             confirmButton = {
-                Button(
+                HomieGradientButton(
+                    text = "Lưu ghi chú",
                     onClick = {
                         onUpdateSavedNote(listingId, noteText)
                         editingNoteTarget = null
                     }
-                ) { Text("Lưu ghi chú") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { editingNoteTarget = null }) { Text("Hủy") }
+                TextButton(onClick = { editingNoteTarget = null }) {
+                    Text("Hủy", style = MaterialTheme.typography.labelLarge)
+                }
             }
         )
     }
@@ -250,15 +261,15 @@ private fun MyListingsTab(
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(statuses, key = { it }) { status ->
                 val count = state.statusCounts[status] ?: 0
-                FilterChip(
+                HomieFilterChip(
+                    label = "${ListingFormatters.formatStatusLabel(status)} ($count)",
                     selected = state.selectedStatusFilter == status,
-                    onClick = { onSelectStatusFilter(status) },
-                    label = { Text("${ListingFormatters.formatStatusLabel(status)} ($count)") }
+                    onClick = { onSelectStatusFilter(status) }
                 )
             }
         }
@@ -271,7 +282,8 @@ private fun MyListingsTab(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
+                modifier = Modifier.navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(items, key = { it.listing.id }) { item ->
@@ -291,6 +303,7 @@ private fun MyListingsTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MyListingManagementCard(
     item: ListingWithMeta,
@@ -303,17 +316,11 @@ private fun MyListingManagementCard(
     onDelete: () -> Unit
 ) {
     val listing = item.listing
-    var menuExpanded by remember { mutableStateOf(false) }
-    Card(
-        onClick = onOpen,
-        shape = RoundedCornerShape(16.dp)
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpen
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -332,19 +339,22 @@ private fun MyListingManagementCard(
 
             Text(
                 text = listing.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = ListingFormatters.formatVndPerMonth(listing.pricePerMonthVnd),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = "${listing.viewCount} xem • ${listing.saveCount} lưu",
@@ -353,77 +363,78 @@ private fun MyListingManagementCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onEdit,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Edit, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sửa", maxLines = 1)
-                }
+                GlassActionPill(
+                    icon = Icons.Rounded.Edit,
+                    label = "Sửa",
+                    onClick = onEdit
+                )
                 if (listing.status == ListingStatus.ACTIVE) {
-                    OutlinedButton(
-                        onClick = onRenew,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Gia hạn", maxLines = 1)
-                    }
+                    GlassActionPill(
+                        icon = Icons.Rounded.Refresh,
+                        label = "Gia hạn",
+                        onClick = onRenew
+                    )
+                    GlassActionPill(
+                        icon = Icons.Rounded.VisibilityOff,
+                        label = "Ẩn",
+                        onClick = onHide
+                    )
+                    GlassActionPill(
+                        icon = Icons.Rounded.CheckCircle,
+                        label = "Đã tìm được",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        onClick = onMarkMatched
+                    )
                 } else {
-                    OutlinedButton(
-                        onClick = onActivate,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đăng lại", maxLines = 1)
-                    }
+                    GlassActionPill(
+                        icon = Icons.Rounded.Visibility,
+                        label = "Đăng lại",
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onActivate
+                    )
                 }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Tùy chọn tin đăng")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        if (listing.status == ListingStatus.ACTIVE) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
-                                text = { Text("Ẩn tin") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onHide()
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
-                                text = { Text("Đánh dấu đã tìm được") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMarkMatched()
-                                }
-                            )
-                        }
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            },
-                            text = { Text("Xóa tin đăng", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            }
-                        )
-                    }
-                }
+                GlassActionPill(
+                    icon = Icons.Rounded.Delete,
+                    label = "Xóa",
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = onDelete
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun GlassActionPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    HomieGlassPill(
+        onClick = onClick,
+        elevated = true
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = tint
+            )
         }
     }
 }
@@ -440,25 +451,25 @@ private fun SavedListingsTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         items(items, key = { it.listing.id }) { item ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ListingCard(
                     item = item,
                     onClick = { onOpenListing(item.listing.id) },
                     onToggleSave = { onRemoveSaved(item.listing.id) }
                 )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                HomieGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -467,11 +478,12 @@ private fun SavedListingsTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = { onEditNote(item.listing.id, item.savedNote) }) {
-                            Icon(Icons.Default.EditNote, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ghi chú")
-                        }
+                        GlassActionPill(
+                            icon = Icons.Rounded.EditNote,
+                            label = "Ghi chú",
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onEditNote(item.listing.id, item.savedNote) }
+                        )
                     }
                 }
             }
@@ -491,7 +503,7 @@ private fun MyAndSavedPreview() {
         .filter { it.ownerId == "demo_me" }
         .map { ListingWithMeta(listing = it) }
     HomieTheme {
-        Surface {
+        HomieAuroraBackground {
             MyAndSavedListingsContent(
                 state = MyAndSavedListingsUiState(
                     isLoading = false,

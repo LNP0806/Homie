@@ -2,40 +2,27 @@ package com.homie.app.feature.coliving.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.data.session.SessionState
+import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.data.AgreementStatus
 import com.homie.app.feature.coliving.data.ExpenseCategory
 import kotlinx.coroutines.flow.Flow
@@ -44,12 +31,9 @@ import kotlinx.coroutines.flow.map
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
-import kotlin.math.abs
 
 internal const val COLIVING_NOT_SIGNED_IN = "Bạn chưa đăng nhập"
 internal const val NO_HOUSEHOLD_MESSAGE = "Bạn chưa tham gia phòng chung nào"
-
-internal val ColivingCardShape = RoundedCornerShape(16.dp)
 
 internal fun SessionRepository.colivingUserIdFlow(): Flow<String?> =
     state.map { (it as? SessionState.SignedIn)?.uid }.distinctUntilChanged()
@@ -103,6 +87,15 @@ internal fun expenseCategoryLabel(category: String): String = when (category) {
     else -> "Khác"
 }
 
+internal fun expenseCategoryIcon(category: String): ImageVector = when (category) {
+    ExpenseCategory.RENT -> Icons.Rounded.Home
+    ExpenseCategory.ELECTRICITY -> Icons.Rounded.ElectricBolt
+    ExpenseCategory.WATER -> Icons.Rounded.WaterDrop
+    ExpenseCategory.WIFI -> Icons.Rounded.Wifi
+    ExpenseCategory.SUPPLIES -> Icons.Rounded.ShoppingBag
+    else -> Icons.Rounded.ReceiptLong
+}
+
 internal fun agreementStatusLabel(status: String): String = when (status) {
     AgreementStatus.ACTIVE -> "Đang hiệu lực"
     AgreementStatus.PENDING_SIGNATURES -> "Chờ ký đủ"
@@ -122,134 +115,32 @@ internal fun daysUntilRentDue(rentDueDay: Int, today: LocalDate = LocalDate.now(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Ocean Breeze gradient progress bar used across Co-living polls, agreements, chores, and charts.
+ */
 @Composable
-internal fun ColivingScaffold(
-    title: String,
-    userMessage: String?,
-    onMessageShown: () -> Unit,
+internal fun OceanGradientProgressBar(
+    progress: Float,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-    floatingActionButton: @Composable () -> Unit = {},
-    content: @Composable (PaddingValues) -> Unit
+    height: Dp = 7.dp
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(userMessage) {
-        if (userMessage != null) {
-            snackbarHostState.showSnackbar(userMessage)
-            onMessageShown()
-        }
-    }
-    Scaffold(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                        }
-                    }
-                },
-                actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = floatingActionButton,
-        content = content
-    )
-}
-
-@Composable
-internal fun MemberAvatar(name: String, modifier: Modifier = Modifier, size: Int = 36) {
-    val scheme = MaterialTheme.colorScheme
-    val (bg, fg) = when (abs(name.hashCode()) % 3) {
-        0 -> scheme.primaryContainer to scheme.onPrimaryContainer
-        1 -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-    }
+    val tokens = HomieTheme.tokens
+    val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .size(size.dp)
-            .background(bg, CircleShape),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
     ) {
-        Text(
-            text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = if (size <= 28) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = fg
-        )
-    }
-}
-
-@Composable
-internal fun StatusPill(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-internal fun ColivingConfirmDialog(
-    title: String,
-    message: String,
-    confirmLabel: String = "Xoá",
-    isDestructive: Boolean = true,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = if (isDestructive) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                } else {
-                    ButtonDefaults.buttonColors()
-                }
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Huỷ") }
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(tokens.accentGradient)
+            )
         }
-    )
+    }
 }

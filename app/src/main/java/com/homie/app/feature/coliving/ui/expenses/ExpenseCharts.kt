@@ -1,28 +1,25 @@
 package com.homie.app.feature.coliving.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.theme.HomieTheme
 
 @Composable
 internal fun ExpenseChartsCard(
@@ -31,33 +28,24 @@ internal fun ExpenseChartsCard(
     totalSpentVnd: Long,
     modifier: Modifier = Modifier
 ) {
-    val barColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val tokens = HomieTheme.tokens
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
 
-    OutlinedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = ColivingCardShape,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    HomieGlassCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Thống kê chi tiêu",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = formatVnd(totalSpentVnd),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
@@ -65,7 +53,6 @@ internal fun ExpenseChartsCard(
 
             if (monthlyTotals.isNotEmpty()) {
                 val maxVal = monthlyTotals.maxOf { it.totalVnd }.coerceAtLeast(1L)
-                // Value labels above each bar so exact totals are readable at a glance
                 Row(modifier = Modifier.fillMaxWidth()) {
                     monthlyTotals.forEach { item ->
                         Text(
@@ -73,7 +60,6 @@ internal fun ExpenseChartsCard(
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -81,12 +67,13 @@ internal fun ExpenseChartsCard(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(108.dp)
                 ) {
                     val count = monthlyTotals.size
                     val slotWidth = size.width / count
                     val barWidth = (slotWidth * 0.44f).coerceAtMost(44.dp.toPx())
                     val corner = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                    val barBrush = Brush.verticalGradient(listOf(tokens.accentStart, tokens.accentEnd))
                     monthlyTotals.forEachIndexed { idx, item ->
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(
@@ -99,7 +86,7 @@ internal fun ExpenseChartsCard(
                             val ratio = (item.totalVnd.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
                             val barHeight = (size.height * ratio).coerceAtLeast(6.dp.toPx())
                             drawRoundRect(
-                                color = barColor,
+                                brush = barBrush,
                                 topLeft = Offset(left, size.height - barHeight),
                                 size = Size(barWidth, barHeight),
                                 cornerRadius = corner
@@ -121,10 +108,10 @@ internal fun ExpenseChartsCard(
             }
 
             if (categoryTotals.isNotEmpty() && totalSpentVnd > 0L) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     categoryTotals.forEach { item ->
                         val fraction = item.totalVnd.toFloat() / totalSpentVnd.toFloat()
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -137,16 +124,10 @@ internal fun ExpenseChartsCard(
                                 Text(
                                     text = "${formatVnd(item.totalVnd)} (${(fraction * 100).toInt()}%)",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { fraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                            )
+                            OceanGradientProgressBar(progress = fraction, height = 6.dp)
                         }
                     }
                 }
