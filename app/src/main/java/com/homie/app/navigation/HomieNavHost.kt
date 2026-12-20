@@ -2,21 +2,8 @@ package com.homie.app.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PersonOutline
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,21 +12,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraph
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieFloatingCapsuleNav
+import com.homie.app.core.ui.theme.LocalBottomNavInset
 import com.homie.app.feature.admin.ui.AdminDashboardScreen
 import com.homie.app.feature.admin.ui.AdminManagementScreen
 import com.homie.app.feature.admin.ui.AdminModerationScreen
@@ -66,32 +54,20 @@ import com.homie.app.feature.matching.autopilot.AutopilotViewModel
 import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
 import com.homie.app.feature.matching.autopilot.ScrollDirection
 import com.homie.app.feature.matching.autopilot.ui.AutopilotLayer
-import com.homie.app.feature.matching.autopilot.ui.injectScroll
 import com.homie.app.feature.matching.autopilot.ui.autopilotTouchObserver
+import com.homie.app.feature.matching.autopilot.ui.injectScroll
 import com.homie.app.feature.matching.ui.AiAssistantScreen
+import com.homie.app.feature.matching.ui.AppointmentsScreen
 import com.homie.app.feature.matching.ui.CallHost
 import com.homie.app.feature.matching.ui.CallScreen
-import com.homie.app.feature.matching.ui.InCallBar
-import com.homie.app.feature.matching.ui.AppointmentsScreen
 import com.homie.app.feature.matching.ui.ChatScreen
+import com.homie.app.feature.matching.ui.InCallBar
 import com.homie.app.feature.matching.ui.MatchExplorerScreen
 import com.homie.app.feature.matching.ui.MatchesAndRequestsScreen
 import com.homie.app.feature.matching.ui.ReviewsScreen
 import com.homie.app.feature.matching.ui.SquadScreen
-
-private data class BottomNavTab(
-    val route: String,
-    val label: String,
-    val icon: ImageVector
-)
-
-private val bottomTabs = listOf(
-    BottomNavTab(HomieRoutes.HOME_FEED, "Khám phá", Icons.Default.Explore),
-    BottomNavTab(HomieRoutes.MATCH_EXPLORER, "Ghép đôi", Icons.Default.FavoriteBorder),
-    BottomNavTab(HomieRoutes.MATCHES_AND_REQUESTS, "Nhắn tin", Icons.Default.ChatBubbleOutline),
-    BottomNavTab(HomieRoutes.HOUSEHOLD_BOARD, "Phòng chung", Icons.Default.Groups),
-    BottomNavTab(HomieRoutes.MY_PROFILE, "Hồ sơ", Icons.Default.PersonOutline)
-)
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Route the nav graph starts at: the app when someone is signed in, the sign-in screen otherwise. */
 internal fun startRouteFor(signedIn: Boolean): String =
@@ -112,6 +88,7 @@ fun HomieApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in HomieRoutes.topLevelTabs
+    val bottomNavInset = if (showBottomBar) 96.dp else 0.dp
 
     val autopilot = hiltViewModel<AutopilotViewModel>()
     val navigateTo: (String) -> Unit = { route ->
@@ -152,7 +129,6 @@ fun HomieApp(
         wasSignedIn = signedIn
     }
     val navigateBack: () -> Unit = { navController.popBackStack() }
-    // previousBackStackEntry is null at the root: popping it would leave a blank screen, so report "nothing to go back to".
     val goBack: () -> Boolean = { navController.previousBackStackEntry != null && navController.popBackStack() }
     val contentView = LocalView.current
     SideEffect {
@@ -178,187 +154,195 @@ fun HomieApp(
     }
     LaunchedEffect(Unit) { openCallRequests.collect { openCall() } }
 
-    CompositionLocalProvider(LocalAutopilotCommandBus provides autopilot.bus) {
-    Box {
-    Scaffold(
-        bottomBar = {
-            Column {
-            // A call that runs while another screen is open: tap to return to it.
-            if (signedIn && currentRoute != HomieRoutes.CALL) InCallBar(onReturn = openCall)
-            if (showBottomBar) {
-                NavigationBar(modifier = Modifier.autopilotTouchObserver { autopilot.onUserTouch(it) }) {
-                    bottomTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = { navigateTab(tab.route) },
-                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+    CompositionLocalProvider(
+        LocalAutopilotCommandBus provides autopilot.bus,
+        LocalBottomNavInset provides bottomNavInset
+    ) {
+        HomieAuroraBackground {
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = startRoute,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .autopilotTouchObserver { autopilot.onUserTouch(it) }
+                ) {
+                    // Module 1: Identity & Trust
+                    composable(HomieRoutes.ONBOARDING_AUTH) {
+                        OnboardingAuthScreen(onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.LIFESTYLE_QUIZ) {
+                        LifestyleQuizScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.MY_PROFILE) {
+                        MyProfileScreen(onNavigate = navigateTo, onSignOut = onSignOut)
+                    }
+                    composable(HomieRoutes.KYC_VERIFICATION) {
+                        KycVerificationScreen(onBack = navigateBack)
+                    }
+                    composable(
+                        route = HomieRoutes.USER_COMPATIBILITY,
+                        arguments = listOf(navArgument("userId") { type = NavType.StringType })
+                    ) { entry ->
+                        val userId = entry.arguments?.getString("userId").orEmpty()
+                        UserProfileCompatibilityScreen(
+                            userId = userId,
+                            onBack = navigateBack,
+                            onNavigate = navigateTo
+                        )
+                    }
+                    composable(HomieRoutes.NOTIFICATIONS) {
+                        NotificationsScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.SETTINGS_PRIVACY) {
+                        SettingsPrivacyScreen(
+                            isDarkMode = isDarkMode,
+                            onToggleDarkMode = onToggleDarkMode,
+                            onBack = navigateBack,
+                            onNavigate = navigateTo
+                        )
+                    }
+
+                    // Module 2: Listings & Discovery
+                    composable(HomieRoutes.HOME_FEED) {
+                        HomeFeedScreen(onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.CREATE_EDIT_LISTING) {
+                        CreateEditListingScreen(onBack = navigateBack)
+                    }
+                    composable(
+                        route = HomieRoutes.LISTING_DETAIL,
+                        arguments = listOf(navArgument("listingId") { type = NavType.StringType })
+                    ) { entry ->
+                        val listingId = entry.arguments?.getString("listingId").orEmpty()
+                        ListingDetailScreen(
+                            listingId = listingId,
+                            onBack = navigateBack,
+                            onNavigate = navigateTo
+                        )
+                    }
+                    composable(HomieRoutes.SEARCH_FILTER) {
+                        SearchFilterScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.MAP_VIEW) {
+                        MapViewScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.MY_AND_SAVED_LISTINGS) {
+                        MyAndSavedListingsScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.REPORT_AND_HISTORY) {
+                        ReportAndHistoryScreen(onBack = navigateBack)
+                    }
+
+                    // Module 3: Matching & Communication
+                    composable(HomieRoutes.MATCH_EXPLORER) {
+                        MatchExplorerScreen(onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.MATCHES_AND_REQUESTS) {
+                        MatchesAndRequestsScreen(onNavigate = navigateTo)
+                    }
+                    composable(
+                        route = HomieRoutes.CHAT,
+                        arguments = listOf(navArgument("conversationId") { type = NavType.StringType })
+                    ) { entry ->
+                        val conversationId = entry.arguments?.getString("conversationId").orEmpty()
+                        ChatScreen(
+                            conversationId = conversationId,
+                            onBack = navigateBack,
+                            onNavigate = navigateTo
+                        )
+                    }
+                    composable(
+                        route = HomieRoutes.CHAT_WITH,
+                        arguments = listOf(navArgument("userId") { type = NavType.StringType })
+                    ) {
+                        ChatScreen(
+                            conversationId = "",
+                            onBack = navigateBack,
+                            onNavigate = navigateTo
+                        )
+                    }
+                    composable(HomieRoutes.CALL) {
+                        CallScreen(
+                            onClose = {
+                                if (navController.currentDestination?.route == HomieRoutes.CALL) {
+                                    navController.popBackStack()
+                                }
+                            },
+                            onOpenChat = { conversationId ->
+                                navController.popBackStack(HomieRoutes.CALL, inclusive = true)
+                                navigateTo(HomieRoutes.chat(conversationId))
                             }
                         )
                     }
+                    composable(HomieRoutes.APPOINTMENTS) {
+                        AppointmentsScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.SQUAD) {
+                        SquadScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.REVIEWS) {
+                        ReviewsScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.AI_ASSISTANT) {
+                        AiAssistantScreen(onBack = navigateBack)
+                    }
+
+                    // Module 4: Co-living & Admin
+                    composable(HomieRoutes.HOUSEHOLD_BOARD) {
+                        HouseholdBoardScreen(onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.AGREEMENT) {
+                        AgreementScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.SPLIT_EXPENSES) {
+                        SplitExpensesScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.CHORES) {
+                        ChoresScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.ADMIN_DASHBOARD) {
+                        AdminDashboardScreen(onBack = navigateBack, onNavigate = navigateTo)
+                    }
+                    composable(HomieRoutes.ADMIN_MODERATION) {
+                        AdminModerationScreen(onBack = navigateBack)
+                    }
+                    composable(HomieRoutes.ADMIN_MANAGEMENT) {
+                        AdminManagementScreen(onBack = navigateBack)
+                    }
+                }
+
+                // Autopilot AI robot & floating glass panel lifted cleanly above the Floating Capsule Nav
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomNavInset)
+                ) {
+                    AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
+                }
+
+                // Bottom Chrome: ongoing-call pill + Floating Glass Capsule 5-tab Nav
+                Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+                    if (signedIn && currentRoute != HomieRoutes.CALL) {
+                        InCallBar(onReturn = openCall)
+                    }
+                    if (showBottomBar) {
+                        HomieFloatingCapsuleNav(
+                            currentRoute = currentRoute,
+                            onSelectTab = navigateTab,
+                            modifier = Modifier.autopilotTouchObserver { autopilot.onUserTouch(it) }
+                        )
+                    }
+                }
+
+                if (signedIn) {
+                    CallHost(
+                        currentRoute = currentRoute,
+                        callRoute = HomieRoutes.CALL,
+                        openCall = openCall
+                    )
                 }
             }
-            }
         }
-    ) { innerPadding ->
-        // Consume what this scaffold already padded, so screens with their own Scaffold/TopAppBar don't add the status/nav bar again.
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
-        NavHost(
-            navController = navController,
-            startDestination = startRoute,
-            modifier = Modifier.fillMaxSize().autopilotTouchObserver { autopilot.onUserTouch(it) }
-        ) {
-            // Module 1: Identity & Trust
-            composable(HomieRoutes.ONBOARDING_AUTH) {
-                OnboardingAuthScreen(onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.LIFESTYLE_QUIZ) {
-                LifestyleQuizScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.MY_PROFILE) {
-                MyProfileScreen(onNavigate = navigateTo, onSignOut = onSignOut)
-            }
-            composable(HomieRoutes.KYC_VERIFICATION) {
-                KycVerificationScreen(onBack = navigateBack)
-            }
-            composable(
-                route = HomieRoutes.USER_COMPATIBILITY,
-                arguments = listOf(navArgument("userId") { type = NavType.StringType })
-            ) { entry ->
-                val userId = entry.arguments?.getString("userId").orEmpty()
-                UserProfileCompatibilityScreen(
-                    userId = userId,
-                    onBack = navigateBack,
-                    onNavigate = navigateTo
-                )
-            }
-            composable(HomieRoutes.NOTIFICATIONS) {
-                NotificationsScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.SETTINGS_PRIVACY) {
-                SettingsPrivacyScreen(
-                    isDarkMode = isDarkMode,
-                    onToggleDarkMode = onToggleDarkMode,
-                    onBack = navigateBack,
-                    onNavigate = navigateTo
-                )
-            }
-
-            // Module 2: Listings & Discovery
-            composable(HomieRoutes.HOME_FEED) {
-                HomeFeedScreen(onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.CREATE_EDIT_LISTING) {
-                CreateEditListingScreen(onBack = navigateBack)
-            }
-            composable(
-                route = HomieRoutes.LISTING_DETAIL,
-                arguments = listOf(navArgument("listingId") { type = NavType.StringType })
-            ) { entry ->
-                val listingId = entry.arguments?.getString("listingId").orEmpty()
-                ListingDetailScreen(
-                    listingId = listingId,
-                    onBack = navigateBack,
-                    onNavigate = navigateTo
-                )
-            }
-            composable(HomieRoutes.SEARCH_FILTER) {
-                SearchFilterScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.MAP_VIEW) {
-                MapViewScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.MY_AND_SAVED_LISTINGS) {
-                MyAndSavedListingsScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.REPORT_AND_HISTORY) {
-                ReportAndHistoryScreen(onBack = navigateBack)
-            }
-
-            // Module 3: Matching & Communication
-            composable(HomieRoutes.MATCH_EXPLORER) {
-                MatchExplorerScreen(onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.MATCHES_AND_REQUESTS) {
-                MatchesAndRequestsScreen(onNavigate = navigateTo)
-            }
-            composable(
-                route = HomieRoutes.CHAT,
-                arguments = listOf(navArgument("conversationId") { type = NavType.StringType })
-            ) { entry ->
-                val conversationId = entry.arguments?.getString("conversationId").orEmpty()
-                ChatScreen(
-                    conversationId = conversationId,
-                    onBack = navigateBack,
-                    onNavigate = navigateTo
-                )
-            }
-            composable(
-                route = HomieRoutes.CHAT_WITH,
-                arguments = listOf(navArgument("userId") { type = NavType.StringType })
-            ) {
-                ChatScreen(
-                    conversationId = "",
-                    onBack = navigateBack,
-                    onNavigate = navigateTo
-                )
-            }
-            composable(HomieRoutes.CALL) {
-                CallScreen(
-                    onClose = { if (navController.currentDestination?.route == HomieRoutes.CALL) navController.popBackStack() },
-                    onOpenChat = { conversationId ->
-                        navController.popBackStack(HomieRoutes.CALL, inclusive = true)
-                        navigateTo(HomieRoutes.chat(conversationId))
-                    }
-                )
-            }
-            composable(HomieRoutes.APPOINTMENTS) {
-                AppointmentsScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.SQUAD) {
-                SquadScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.REVIEWS) {
-                ReviewsScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.AI_ASSISTANT) {
-                AiAssistantScreen(onBack = navigateBack)
-            }
-
-            // Module 4: Co-living & Admin
-            composable(HomieRoutes.HOUSEHOLD_BOARD) {
-                HouseholdBoardScreen(onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.AGREEMENT) {
-                AgreementScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.SPLIT_EXPENSES) {
-                SplitExpensesScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.CHORES) {
-                ChoresScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.ADMIN_DASHBOARD) {
-                AdminDashboardScreen(onBack = navigateBack, onNavigate = navigateTo)
-            }
-            composable(HomieRoutes.ADMIN_MODERATION) {
-                AdminModerationScreen(onBack = navigateBack)
-            }
-            composable(HomieRoutes.ADMIN_MANAGEMENT) {
-                AdminManagementScreen(onBack = navigateBack)
-            }
-        }
-        AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
-        }
-    }
-    if (signedIn) CallHost(currentRoute = currentRoute, callRoute = HomieRoutes.CALL, openCall = openCall)
-    }
     }
 }

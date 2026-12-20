@@ -1,7 +1,6 @@
 package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,30 +8,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.HomeWork
-import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +45,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.DashboardMetrics
 import com.homie.app.feature.admin.data.DistrictListingCount
@@ -86,8 +83,9 @@ internal fun AdminDashboardContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
-    AdminScaffold(
+    HomieScaffold(
         title = "Admin Dashboard",
+        subtitle = "Trung tâm quản trị Homie",
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown
@@ -102,64 +100,71 @@ internal fun AdminDashboardContent(
             else -> {
                 val metrics = state.metrics
                 val scheme = MaterialTheme.colorScheme
+                val tokens = HomieTheme.tokens
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TimeRangeFilter.entries.forEach { range ->
-                                FilterChip(
+                                HomieFilterChip(
+                                    label = range.label,
                                     selected = state.selectedRange == range,
-                                    onClick = { onSelectRange(range) },
-                                    label = { Text(range.label) }
+                                    onClick = { onSelectRange(range) }
                                 )
                             }
                         }
                     }
 
+                    // 2x2 KPI Glass Tiles (Users, Pending KYC, Listings, Open Reports)
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                KpiCard(
-                                    title = "Người dùng mới",
-                                    value = metrics.newUsers.toString(),
-                                    icon = Icons.Default.People,
+                                KpiGlassTile(
+                                    title = "Người dùng",
+                                    value = metrics.totalUsers.toString(),
+                                    subtitle = "+${metrics.newUsers} mới",
+                                    icon = Icons.Rounded.People,
                                     iconBg = scheme.primaryContainer,
                                     iconTint = scheme.onPrimaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
-                                KpiCard(
-                                    title = "Tin đăng mới",
-                                    value = metrics.newListings.toString(),
-                                    icon = Icons.Default.HomeWork,
-                                    iconBg = scheme.secondaryContainer,
-                                    iconTint = scheme.onSecondaryContainer,
+                                KpiGlassTile(
+                                    title = "KYC chờ duyệt",
+                                    value = metrics.pendingKyc.toString(),
+                                    subtitle = "${metrics.verificationRatePercent}% đã duyệt",
+                                    icon = Icons.Rounded.VerifiedUser,
+                                    iconBg = scheme.tertiaryContainer,
+                                    iconTint = scheme.onTertiaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                KpiCard(
-                                    title = "Lượt ghép đôi",
-                                    value = metrics.totalMatches.toString(),
-                                    icon = Icons.Default.Favorite,
-                                    iconBg = scheme.tertiaryContainer,
-                                    iconTint = scheme.onTertiaryContainer,
+                                KpiGlassTile(
+                                    title = "Tin đăng mới",
+                                    value = metrics.newListings.toString(),
+                                    subtitle = "${metrics.totalMatches} ghép đôi",
+                                    icon = Icons.Rounded.HomeWork,
+                                    iconBg = scheme.secondaryContainer,
+                                    iconTint = scheme.onSecondaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
-                                KpiCard(
-                                    title = "Báo cáo chờ xử lý",
+                                KpiGlassTile(
+                                    title = "Báo cáo mở",
                                     value = metrics.openReports.toString(),
-                                    icon = Icons.Default.ReportProblem,
+                                    subtitle = if (metrics.openReports > 0) "Cần xử lý" else "Ổn định",
+                                    icon = Icons.Rounded.ReportProblem,
                                     iconBg = if (metrics.openReports > 0) scheme.errorContainer else scheme.surfaceVariant,
                                     iconTint = if (metrics.openReports > 0) scheme.onErrorContainer else scheme.onSurfaceVariant,
                                     highlightError = metrics.openReports > 0,
@@ -169,51 +174,33 @@ internal fun AdminDashboardContent(
                         }
                     }
 
+                    // Ocean Glass Quick Navigation Cards to Moderation & Management
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = { onNavigate(HomieRoutes.ADMIN_MODERATION) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Kiểm duyệt (${metrics.pendingKyc + metrics.openReports})",
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { onNavigate(HomieRoutes.ADMIN_MANAGEMENT) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Quản trị",
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val pendingTotal = metrics.pendingKyc + metrics.openReports
+                            QuickAdminNavCard(
+                                title = "Kiểm duyệt KYC & Báo cáo",
+                                subtitle = "Phê duyệt CCCD/selfie và xử lý tin vi phạm",
+                                icon = Icons.Rounded.VerifiedUser,
+                                badgeText = if (pendingTotal > 0) "$pendingTotal chờ" else "Sạch",
+                                badgeHighlight = pendingTotal > 0,
+                                onClick = { onNavigate(HomieRoutes.ADMIN_MODERATION) }
+                            )
+                            QuickAdminNavCard(
+                                title = "Quản trị hệ thống",
+                                subtitle = "Người dùng, tin đăng, danh mục & mẫu thoả thuận",
+                                icon = Icons.Rounded.ManageAccounts,
+                                badgeText = "${metrics.totalUsers} TK",
+                                badgeHighlight = false,
+                                onClick = { onNavigate(HomieRoutes.ADMIN_MANAGEMENT) }
+                            )
                         }
                     }
 
+                    // KYC verification rate glass card
                     item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AdminCardShape,
-                            colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                            border = BorderStroke(1.dp, scheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                        HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,21 +209,18 @@ internal fun AdminDashboardContent(
                                     Text(
                                         text = "Tỉ lệ xác minh KYC",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "${metrics.verificationRatePercent}% (${metrics.verifiedUsers}/${metrics.totalUsers})",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = scheme.secondary,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = tokens.success,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { metrics.verificationRatePercent / 100f },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
+                                AdminGradientProgressBar(
+                                    progress = metrics.verificationRatePercent / 100f,
+                                    height = 8.dp
                                 )
                                 Text(
                                     text = "Đang có ${metrics.pendingKyc} hồ sơ KYC chờ duyệt.",
@@ -247,25 +231,19 @@ internal fun AdminDashboardContent(
                         }
                     }
 
+                    // Trend Chart Card
                     item {
                         TrendChartCard(points = metrics.activityTrend, rangeLabel = state.selectedRange.label)
                     }
 
+                    // Top Districts Card
                     item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AdminCardShape,
-                            colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                            border = BorderStroke(1.dp, scheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                        HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     text = "Khu vực có nhiều tin đăng nhất",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 if (metrics.topDistricts.isEmpty()) {
                                     Text(
@@ -276,7 +254,7 @@ internal fun AdminDashboardContent(
                                 } else {
                                     val maxCount = metrics.topDistricts.maxOf { it.count }.coerceAtLeast(1)
                                     metrics.topDistricts.forEach { d ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -285,15 +263,12 @@ internal fun AdminDashboardContent(
                                                 Text(
                                                     text = "${d.count} tin",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    color = scheme.primary
                                                 )
                                             }
-                                            LinearProgressIndicator(
-                                                progress = { d.count.toFloat() / maxCount.toFloat() },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(6.dp)
-                                                    .clip(CircleShape)
+                                            AdminGradientProgressBar(
+                                                progress = d.count.toFloat() / maxCount.toFloat(),
+                                                height = 6.dp
                                             )
                                         }
                                     }
@@ -308,9 +283,10 @@ internal fun AdminDashboardContent(
 }
 
 @Composable
-private fun KpiCard(
+private fun KpiGlassTile(
     title: String,
     value: String,
+    subtitle: String,
     icon: ImageVector,
     iconBg: Color,
     iconTint: Color,
@@ -318,34 +294,48 @@ private fun KpiCard(
     highlightError: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
-    OutlinedCard(
+    val tokens = HomieTheme.tokens
+
+    HomieGlassCard(
         modifier = modifier,
-        shape = AdminCardShape,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = if (highlightError) scheme.errorContainer.copy(alpha = 0.28f) else scheme.surface
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (highlightError) scheme.error.copy(alpha = 0.45f) else scheme.outlineVariant
-        )
+        elevated = true,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = if (highlightError) {
+            scheme.errorContainer.copy(alpha = if (tokens.isDark) 0.45f else 0.55f)
+        } else {
+            tokens.glassSurfaceElevated
+        },
+        borderColor = if (highlightError) scheme.error.copy(alpha = 0.45f) else tokens.glassBorder,
+        contentPadding = PaddingValues(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(iconBg, CircleShape),
-                contentAlignment = Alignment.Center
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = iconTint)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconTint)
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (highlightError) scheme.error else scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
                     color = if (highlightError) scheme.error else scheme.onSurface
                 )
                 Text(
@@ -361,22 +351,84 @@ private fun KpiCard(
 }
 
 @Composable
+private fun QuickAdminNavCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    badgeText: String,
+    badgeHighlight: Boolean,
+    onClick: () -> Unit
+) {
+    val tokens = HomieTheme.tokens
+    val scheme = MaterialTheme.colorScheme
+    HomieGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        elevated = true,
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tokens.accentGradient),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            HomieStatusPill(
+                text = badgeText,
+                containerColor = if (badgeHighlight) scheme.errorContainer else scheme.primaryContainer,
+                contentColor = if (badgeHighlight) scheme.onErrorContainer else scheme.onPrimaryContainer
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun TrendChartCard(
     points: List<TrendPoint>,
     rangeLabel: String
 ) {
-    val barColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AdminCardShape,
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    val tokens = HomieTheme.tokens
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+
+    HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,17 +437,16 @@ private fun TrendChartCard(
                 Text(
                     text = "Xu hướng hoạt động",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
-                AdminPill(
+                HomieStatusPill(
                     text = rangeLabel,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
             if (points.isNotEmpty()) {
                 val maxVal = points.maxOf { it.count }.coerceAtLeast(1)
-                // Numeric value labels above each bar
                 Row(modifier = Modifier.fillMaxWidth()) {
                     points.forEach { pt ->
                         Text(
@@ -403,7 +454,6 @@ private fun TrendChartCard(
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -411,25 +461,26 @@ private fun TrendChartCard(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(108.dp)
                 ) {
                     val slotWidth = size.width / points.size
                     val barWidth = (slotWidth * 0.44f).coerceAtMost(36.dp.toPx())
+                    val barBrush = Brush.verticalGradient(listOf(tokens.accentStart, tokens.accentEnd))
                     points.forEachIndexed { idx, pt ->
                         val ratio = pt.count.toFloat() / maxVal.toFloat()
-                        val h = (size.height * ratio).coerceAtLeast(6.dp.toPx())
+                        val h = (size.height * ratio).coerceAtLeast(8.dp.toPx())
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(
                             color = trackColor,
                             topLeft = Offset(left, 0f),
                             size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(8f, 8f)
+                            cornerRadius = CornerRadius(10f, 10f)
                         )
                         drawRoundRect(
-                            color = barColor,
+                            brush = barBrush,
                             topLeft = Offset(left, size.height - h),
                             size = Size(barWidth, h),
-                            cornerRadius = CornerRadius(8f, 8f)
+                            cornerRadius = CornerRadius(10f, 10f)
                         )
                     }
                 }
@@ -454,26 +505,28 @@ private fun TrendChartCard(
 @Composable
 private fun AdminDashboardPreview() {
     HomieTheme {
-        AdminDashboardContent(
-            state = AdminDashboardUiState(
-                isLoading = false,
-                metrics = DashboardMetrics(
-                    newUsers = 5,
-                    newListings = 4,
-                    totalMatches = 7,
-                    openReports = 2,
-                    pendingKyc = 2,
-                    verifiedUsers = 3,
-                    totalUsers = 8,
-                    activityTrend = listOf(TrendPoint("T2", 3), TrendPoint("T3", 6), TrendPoint("T4", 4)),
-                    topDistricts = listOf(DistrictListingCount("Quận 5", 2), DistrictListingCount("Quận 10", 1))
-                )
-            ),
-            onBack = {},
-            onNavigate = {},
-            onSelectRange = {},
-            onMessageShown = {},
-            onRetry = {}
-        )
+        HomieAuroraBackground {
+            AdminDashboardContent(
+                state = AdminDashboardUiState(
+                    isLoading = false,
+                    metrics = DashboardMetrics(
+                        newUsers = 5,
+                        newListings = 4,
+                        totalMatches = 7,
+                        openReports = 2,
+                        pendingKyc = 2,
+                        verifiedUsers = 3,
+                        totalUsers = 8,
+                        activityTrend = listOf(TrendPoint("T2", 3), TrendPoint("T3", 6), TrendPoint("T4", 4)),
+                        topDistricts = listOf(DistrictListingCount("Quận 5", 2), DistrictListingCount("Quận 10", 1))
+                    )
+                ),
+                onBack = {},
+                onNavigate = {},
+                onSelectRange = {},
+                onMessageShown = {},
+                onRetry = {}
+            )
+        }
     }
 }

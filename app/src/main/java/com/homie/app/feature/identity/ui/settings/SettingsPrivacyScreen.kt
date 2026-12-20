@@ -1,24 +1,39 @@
 package com.homie.app.feature.identity.ui
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LockReset
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,15 +43,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieConfirmDialog
+import com.homie.app.core.ui.designsystem.HomieDestructiveButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieSegmentedControl
+import com.homie.app.core.ui.designsystem.HomieStatusPill
+import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.identity.data.NotificationPreferences
-import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyUiState
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyViewModel
 import com.homie.app.navigation.HomieRoutes
@@ -93,8 +120,9 @@ internal fun SettingsPrivacyContent(
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val tokens = HomieTheme.tokens
 
-    IdentityScaffold(
+    HomieScaffold(
         title = "Cài đặt & Quyền riêng tư",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
@@ -102,7 +130,7 @@ internal fun SettingsPrivacyContent(
     ) { padding ->
         if (state.isLoading) {
             LoadingState(modifier = Modifier.padding(padding))
-            return@IdentityScaffold
+            return@HomieScaffold
         }
 
         Column(
@@ -110,95 +138,200 @@ internal fun SettingsPrivacyContent(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "Giao diện & Hiển thị",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    SwitchRow("Chế độ tối (Dark Mode)", isDarkMode, onToggleDarkMode)
-                    SwitchRow("Hiển thị hồ sơ trong tìm kiếm", state.isProfileVisible, onToggleProfileVisibility)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.language == "vi",
-                            onClick = { onSelectLanguage("vi") },
-                            label = { Text("Tiếng Việt") }
+            // 1. Featured Appearance Section (Light / Dark Mode + Language)
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                elevated = true,
+                shape = RoundedCornerShape(tokens.heroCornerRadius),
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(tokens.accentGradient),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkMode) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Giao diện Sáng / Tối",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isDarkMode) {
+                                    "Chế độ tối · Ocean Abyss"
+                                } else {
+                                    "Chế độ sáng · Ocean Breeze"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OceanSwitch(
+                            checked = isDarkMode,
+                            onCheckedChange = onToggleDarkMode
                         )
-                        FilterChip(
-                            selected = state.language == "en",
-                            onClick = { onSelectLanguage("en") },
-                            label = { Text("English") }
+                    }
+
+                    SettingsDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Ngôn ngữ hiển thị",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        HomieSegmentedControl(
+                            options = listOf("Tiếng Việt", "English"),
+                            selectedIndex = if (state.language == "en") 1 else 0,
+                            onSelect = { idx -> onSelectLanguage(if (idx == 1) "en" else "vi") }
                         )
                     }
                 }
             }
 
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        "Tuỳ chỉnh thông báo",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+            // 2. Privacy Section
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabelRow(
+                        icon = Icons.Rounded.Shield,
+                        title = "Quyền riêng tư"
                     )
-                    SwitchRow("Thông báo ghép đôi", state.notificationPrefs.matchAlerts) { v ->
+                    SwitchRow(
+                        title = "Hiển thị hồ sơ trong tìm kiếm",
+                        subtitle = "Cho phép người khác tìm thấy và ghép đôi với bạn",
+                        checked = state.isProfileVisible,
+                        onCheckedChange = onToggleProfileVisibility
+                    )
+                }
+            }
+
+            // 3. Notifications Section
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabelRow(
+                        icon = Icons.Rounded.Notifications,
+                        title = "Thông báo"
+                    )
+                    SwitchRow(
+                        title = "Thông báo ghép đôi",
+                        checked = state.notificationPrefs.matchAlerts
+                    ) { v ->
                         onUpdateNotifPrefs { it.copy(matchAlerts = v) }
                     }
-                    SwitchRow("Tin nhắn mới", state.notificationPrefs.chatMessages) { v ->
+                    SettingsDivider()
+                    SwitchRow(
+                        title = "Tin nhắn mới",
+                        checked = state.notificationPrefs.chatMessages
+                    ) { v ->
                         onUpdateNotifPrefs { it.copy(chatMessages = v) }
                     }
-                    SwitchRow("Lịch hẹn xem phòng", state.notificationPrefs.appointments) { v ->
+                    SettingsDivider()
+                    SwitchRow(
+                        title = "Lịch hẹn xem phòng",
+                        checked = state.notificationPrefs.appointments
+                    ) { v ->
                         onUpdateNotifPrefs { it.copy(appointments = v) }
                     }
-                    SwitchRow("Cập nhật phòng chung", state.notificationPrefs.householdUpdates) { v ->
+                    SettingsDivider()
+                    SwitchRow(
+                        title = "Cập nhật phòng chung",
+                        checked = state.notificationPrefs.householdUpdates
+                    ) { v ->
                         onUpdateNotifPrefs { it.copy(householdUpdates = v) }
                     }
                 }
             }
 
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        "Danh sách đã chặn (${state.blockedUsers.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+            // 4. Blocked List Section
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Danh sách chặn",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        HomieStatusPill(
+                            text = "${state.blockedUsers.size}",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (state.blockedUsers.isEmpty()) {
                         Text(
-                            "Bạn chưa chặn ai.",
+                            text = "Bạn chưa chặn ai.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         state.blockedUsers.forEachIndexed { index, blocked ->
-                            if (index > 0) HorizontalDivider()
+                            if (index > 0) SettingsDivider()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                HomieAvatar(
+                                    name = blocked.blockedDisplayName,
+                                    size = 40.dp
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(blocked.blockedDisplayName, fontWeight = FontWeight.Medium)
                                     Text(
-                                        blocked.reason,
+                                        text = blocked.blockedDisplayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = blocked.reason,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                TextButton(onClick = { onUnblock(blocked.id) }) {
-                                    Text("Bỏ chặn")
+                                HomieGlassPill(
+                                    onClick = { onUnblock(blocked.id) },
+                                    elevated = true
+                                ) {
+                                    Text(
+                                        text = "Bỏ chặn",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
@@ -206,26 +339,52 @@ internal fun SettingsPrivacyContent(
                 }
             }
 
-            OutlinedButton(
-                onClick = onExportData,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Xuất dữ liệu cá nhân") }
+            // 5. Account Section
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Tài khoản",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                AccountActionRow(
+                    icon = Icons.Rounded.Download,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    title = "Xuất dữ liệu cá nhân",
+                    subtitle = "Tải hoặc chia sẻ bản sao JSON hồ sơ của bạn",
+                    onClick = onExportData
+                )
+                SettingsDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AccountActionRow(
+                    icon = Icons.Rounded.LockReset,
+                    iconTint = MaterialTheme.colorScheme.secondary,
+                    iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                    title = "Đổi mật khẩu",
+                    subtitle = "Cập nhật mật khẩu đăng nhập mới",
+                    onClick = { showChangePasswordDialog = true }
+                )
+                SettingsDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AccountActionRow(
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    iconTint = MaterialTheme.colorScheme.tertiary,
+                    iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                    title = "Đăng xuất",
+                    subtitle = "Thoát khỏi thiết bị hiện tại",
+                    onClick = onSignOut
+                )
+            }
 
-            OutlinedButton(
-                onClick = { showChangePasswordDialog = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Đổi mật khẩu") }
-
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Đăng xuất") }
-
-            Button(
+            HomieDestructiveButton(
+                text = "Xoá tài khoản",
                 onClick = { showDeleteConfirm = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Xoá tài khoản") }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -233,46 +392,51 @@ internal fun SettingsPrivacyContent(
         var newPass by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
-            title = { Text("Đổi mật khẩu") },
+            shape = RoundedCornerShape(tokens.sheetCornerRadius),
+            containerColor = tokens.glassSurfaceElevated,
+            title = {
+                Text(
+                    text = "Đổi mật khẩu",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
-                OutlinedTextField(
+                HomieGlassTextField(
                     value = newPass,
                     onValueChange = { newPass = it },
-                    label = { Text("Mật khẩu mới (>= 6 ký tự)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Mật khẩu mới (>= 6 ký tự)",
+                    visualTransformation = PasswordVisualTransformation()
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    onChangePassword(newPass)
-                    showChangePasswordDialog = false
-                }) { Text("Cập nhật") }
+                HomieGradientButton(
+                    text = "Cập nhật",
+                    onClick = {
+                        onChangePassword(newPass)
+                        showChangePasswordDialog = false
+                    }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showChangePasswordDialog = false }) { Text("Hủy") }
+                TextButton(onClick = { showChangePasswordDialog = false }) {
+                    Text("Hủy", style = MaterialTheme.typography.labelLarge)
+                }
             }
         )
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Xoá tài khoản vĩnh viễn?") },
-            text = { Text("Tất cả dữ liệu hồ sơ và lối sống sẽ bị xoá khỏi hệ thống.") },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteAccount()
-                    }
-                ) { Text("Xoá") }
+        HomieConfirmDialog(
+            title = "Xoá tài khoản vĩnh viễn?",
+            message = "Tất cả dữ liệu hồ sơ và lối sống sẽ bị xoá khỏi hệ thống.",
+            confirmLabel = "Xoá",
+            dismissLabel = "Hủy",
+            isDestructive = true,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteAccount()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Hủy") }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 
@@ -280,28 +444,64 @@ internal fun SettingsPrivacyContent(
     if (exportedJson != null) {
         AlertDialog(
             onDismissRequest = onDismissExport,
-            title = { Text("Dữ liệu cá nhân (JSON)") },
+            shape = RoundedCornerShape(tokens.sheetCornerRadius),
+            containerColor = tokens.glassSurfaceElevated,
+            title = {
+                Text(
+                    text = "Dữ liệu cá nhân (JSON)",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
                 Text(
                     text = exportedJson,
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Dữ liệu Homie cá nhân")
-                        putExtra(Intent.EXTRA_TEXT, exportedJson)
+                HomieGradientButton(
+                    text = "Chia sẻ / Xuất",
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Dữ liệu Homie cá nhân")
+                            putExtra(Intent.EXTRA_TEXT, exportedJson)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Xuất dữ liệu"))
+                        onDismissExport()
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Xuất dữ liệu"))
-                    onDismissExport()
-                }) { Text("Chia sẻ / Xuất") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = onDismissExport) { Text("Đóng") }
+                TextButton(onClick = onDismissExport) {
+                    Text("Đóng", style = MaterialTheme.typography.labelLarge)
+                }
             }
+        )
+    }
+}
+
+@Composable
+private fun SectionLabelRow(
+    icon: ImageVector,
+    title: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -310,6 +510,7 @@ internal fun SettingsPrivacyContent(
 private fun SwitchRow(
     title: String,
     checked: Boolean,
+    subtitle: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -317,7 +518,107 @@ private fun SwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        OceanSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+@Composable
+private fun OceanSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedBorderColor = MaterialTheme.colorScheme.primary,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline
+        )
+    )
+}
+
+@Composable
+private fun AccountActionRow(
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    )
 }

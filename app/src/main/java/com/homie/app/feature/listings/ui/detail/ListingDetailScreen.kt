@@ -1,6 +1,7 @@
 package com.homie.app.feature.listings.ui
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,11 +11,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,28 +29,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -64,23 +67,33 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassOverlaySheet
+import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
+import com.homie.app.core.ui.designsystem.HomieMatchBadge
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieScamWarningBanner
+import com.homie.app.core.ui.designsystem.HomieSectionHeader
+import com.homie.app.core.ui.designsystem.HomieVerificationBadge
+import com.homie.app.core.ui.designsystem.HomieVerifiedIcon
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.model.ListingCatalog
 import com.homie.app.feature.listings.model.ListingWithMeta
-import com.homie.app.feature.listings.ui.common.CompatibilityPill
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingTypeBadge
-import com.homie.app.feature.listings.ui.common.ListingsScaffold
-import com.homie.app.feature.listings.ui.common.ScamWarningBanner
-import com.homie.app.feature.listings.ui.common.VerifiedInlineBadge
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -141,326 +154,449 @@ internal fun ListingDetailContent(
 ) {
     var fullscreenGalleryIndex by remember { mutableStateOf<Int?>(null) }
     val item = state.item
+    val tokens = HomieTheme.tokens
 
-    ListingsScaffold(
-        title = "Chi tiết tin đăng",
+    HomieScaffold(
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack,
-        actions = {
-            if (item != null) {
-                IconButton(onClick = onToggleSave) {
-                    Icon(
-                        imageVector = if (item.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = "Lưu tin"
-                    )
-                }
-                IconButton(onClick = { onShare(item) }) {
-                    Icon(Icons.Default.Share, contentDescription = "Chia sẻ")
-                }
-                IconButton(onClick = onReport) {
-                    Icon(Icons.Default.Flag, contentDescription = "Báo cáo")
-                }
-            }
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (item != null) {
-                Surface(tonalElevation = 4.dp) {
+                Surface(
+                    color = tokens.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, tokens.glassBorder),
+                    shadowElevation = if (tokens.isDark) 0.dp else 10.dp
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
+                        HomieGlassButton(
+                            text = "Đặt lịch",
                             onClick = onBookAppointment,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                            Text(" Hẹn xem", maxLines = 1)
-                        }
-                        Button(
+                            modifier = Modifier.weight(1f),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+                        HomieGradientButton(
+                            text = "Nhắn tin",
                             onClick = { onMessageOwner(item.listing.ownerId) },
                             enabled = item.listing.ownerId.isNotBlank() && item.listing.ownerId != state.currentUserId,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)
-                            Text(" Nhắn tin", maxLines = 1)
-                        }
+                            modifier = Modifier.weight(1.15f),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
                     }
                 }
             }
         }
     ) { padding ->
         when {
-            state.isLoading -> LoadingState(Modifier.padding(padding))
-            state.errorMessage != null -> ErrorState(
-                message = state.errorMessage,
-                onRetry = onRetry,
-                modifier = Modifier.padding(padding)
-            )
-            item != null -> {
-                val listing = item.listing
-                Column(
+            state.isLoading -> {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    GalleryHeader(
-                        imageUrls = listing.imageUrls,
-                        roomTypeLabel = ListingCatalog.roomTypeLabel(listing.roomType),
-                        onImageClick = { index -> fullscreenGalleryIndex = index }
-                    )
-
+                    LoadingState()
+                    FloatingBackOnlyBar(onBack = onBack)
+                }
+            }
+            state.errorMessage != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    ErrorState(message = state.errorMessage, onRetry = onRetry)
+                    FloatingBackOnlyBar(onBack = onBack)
+                }
+            }
+            item != null -> {
+                val listing = item.listing
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        if (listing.aiScamFlagged) {
-                            ScamWarningBanner(reason = listing.aiScamReason)
-                        }
+                        // Full-bleed hero photo pager
+                        HeroPhotoPager(
+                            imageUrls = listing.imageUrls,
+                            roomTypeLabel = ListingCatalog.roomTypeLabel(listing.roomType),
+                            onImageClick = { index -> fullscreenGalleryIndex = index }
+                        )
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            ListingTypeBadge(type = listing.type)
-                            if (item.compatibility != null) {
-                                CompatibilityPill(percent = item.compatibilityPercent)
+                            if (listing.aiScamFlagged) {
+                                HomieScamWarningBanner(reason = listing.aiScamReason)
                             }
-                            Text(
-                                text = "• ${listing.viewCount} lượt xem • ${listing.saveCount} lượt lưu",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
 
-                        Text(
-                            text = listing.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = ListingFormatters.formatVndPerMonth(listing.pricePerMonthVnd),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        // Estimated cost per person card
-                        Card(shape = RoundedCornerShape(14.dp)) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Chi phí ước tính & Thông số phòng",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                DetailRow(
-                                    "Chi phí mỗi người",
-                                    "~${ListingFormatters.formatVndPerMonth(state.estimatedMonthlyPerPersonVnd)} (${listing.maxOccupants} người)"
-                                )
-                                DetailRow(
-                                    "Tiền cọc",
-                                    ListingFormatters.formatVndCompact(listing.depositVnd)
-                                )
-                                DetailRow(
-                                    "Diện tích / Loại",
-                                    "${listing.areaSqm.toInt()} m² • ${ListingCatalog.roomTypeLabel(listing.roomType)}"
-                                )
-                                DetailRow(
-                                    "Số người hiện tại",
-                                    "${listing.currentOccupants}/${listing.maxOccupants} • Ưu tiên ${ListingFormatters.formatGenderPreference(listing.preferredGender)} (${listing.minAge}–${listing.maxAge} tuổi)"
-                                )
-                            }
-                        }
-
-                        if (listing.description.isNotBlank()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "Mô tả chi tiết",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = listing.description,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-
-                        if (listing.amenities.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "Tiện ích có sẵn",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    listing.amenities.forEach { amenity ->
-                                        AssistChip(onClick = {}, label = { Text(amenity) })
-                                    }
-                                }
-                            }
-                        }
-
-                        // Location & commute distance
-                        Card(shape = RoundedCornerShape(14.dp)) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Vị trí & Di chuyển",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    TextButton(onClick = onOpenMap) {
-                                        Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Text(" Mở bản đồ")
-                                    }
-                                }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocationOn,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "${listing.address}, ${listing.district}",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                                val commute = ListingFormatters.formatDistanceAndTime(
-                                    item.distanceKm,
-                                    item.estimatedMinutes
-                                )
-                                if (commute != null) {
-                                    Text(
-                                        text = "Cách ${state.anchorName}: $commute",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-
-                        // Owner & Compatibility card
-                        if (item.owner != null) {
-                            Card(
-                                onClick = { onOpenOwnerProfile(item.owner.uid) },
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
+                            // Price, match & room specs glass card
+                            HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = item.owner.displayName.firstOrNull()?.uppercase() ?: "?",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                                )
-                                            }
-                                            Column {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = item.owner.displayName,
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    if (item.owner.verificationStatus == VerificationStatus.VERIFIED) {
-                                                        VerifiedInlineBadge()
-                                                    }
-                                                }
-                                                Text(
-                                                    text = item.owner.schoolOrCompany,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            ListingTypeBadge(type = listing.type)
+                                            if (item.compatibility != null) {
+                                                HomieMatchBadge(percent = item.compatibilityPercent)
                                             }
                                         }
-                                        if (item.compatibility != null) {
-                                            CompatibilityPill(percent = item.compatibilityPercent)
-                                        }
+                                        Text(
+                                            text = "${listing.viewCount} xem · ${listing.saveCount} lưu",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
 
-                                    item.compatibility?.let { breakdown ->
-                                        HorizontalDivider()
-                                        CompatibilityMiniBreakdown(breakdown = breakdown)
-                                    }
                                     Text(
-                                        text = "Chạm để xem hồ sơ & biểu đồ tương thích đầy đủ →",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = listing.title,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+
+                                    Text(
+                                        text = ListingFormatters.formatVndPerMonth(listing.pricePerMonthVnd),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
                                         color = MaterialTheme.colorScheme.primary
+                                    )
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                                    Text(
+                                        text = "Chi phí ước tính & Thông số phòng",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    DetailRow(
+                                        "Chi phí mỗi người",
+                                        "~${ListingFormatters.formatVndPerMonth(state.estimatedMonthlyPerPersonVnd)} (${listing.maxOccupants} người)"
+                                    )
+                                    DetailRow(
+                                        "Tiền cọc",
+                                        ListingFormatters.formatVndCompact(listing.depositVnd)
+                                    )
+                                    DetailRow(
+                                        "Diện tích / Loại",
+                                        "${listing.areaSqm.toInt()} m² • ${ListingCatalog.roomTypeLabel(listing.roomType)}"
+                                    )
+                                    DetailRow(
+                                        "Số người & Ưu tiên",
+                                        "${listing.currentOccupants}/${listing.maxOccupants} • ${ListingFormatters.formatGenderPreference(listing.preferredGender)} (${listing.minAge}–${listing.maxAge} tuổi)"
                                     )
                                 }
                             }
-                        }
 
-                        if (state.similarListings.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "Tin tương tự gần đây",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp)
+                            if (listing.description.isNotBlank()) {
+                                HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Mô tả chi tiết",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = listing.description,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (listing.amenities.isNotEmpty()) {
+                                HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(
+                                            text = "Tiện ích có sẵn",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listing.amenities.forEach { amenity ->
+                                                HomieGlassPill(elevated = true) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.secondary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Text(
+                                                            text = amenity,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Location & commute distance glass card
+                            HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Vị trí & Di chuyển",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        HomieGlassPill(
+                                            onClick = onOpenMap,
+                                            elevated = true
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Map,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "Mở bản đồ",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocationOn,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "${listing.address}, ${listing.district}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    val commute = ListingFormatters.formatDistanceAndTime(
+                                        item.distanceKm,
+                                        item.estimatedMinutes
+                                    )
+                                    if (commute != null) {
+                                        Text(
+                                            text = "Cách ${state.anchorName}: $commute",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Owner & Compatibility glass card
+                            if (item.owner != null) {
+                                HomieGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { onOpenOwnerProfile(item.owner.uid) }
                                 ) {
-                                    items(state.similarListings, key = { it.listing.id }) { similar ->
-                                        Box(modifier = Modifier.width(280.dp)) {
-                                            ListingCard(
-                                                item = similar,
-                                                onClick = { onOpenListing(similar.listing.id) },
-                                                onToggleSave = {},
-                                                showSaveButton = false
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.weight(1f),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                HomieAvatar(
+                                                    name = item.owner.displayName,
+                                                    photoUrl = item.owner.avatarUrl,
+                                                    size = 48.dp,
+                                                    showGradientRing = true,
+                                                    isVerified = item.owner.verificationStatus == VerificationStatus.VERIFIED
+                                                )
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.owner.displayName,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        if (item.owner.verificationStatus == VerificationStatus.VERIFIED) {
+                                                            HomieVerifiedIcon()
+                                                        }
+                                                    }
+                                                    if (item.owner.schoolOrCompany.isNotBlank()) {
+                                                        Text(
+                                                            text = item.owner.schoolOrCompany,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (item.compatibility != null) {
+                                                HomieMatchBadge(percent = item.compatibilityPercent)
+                                            }
+                                        }
+
+                                        HomieVerificationBadge(status = item.owner.verificationStatus)
+
+                                        item.compatibility?.let { breakdown ->
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                            CompatibilityMiniBreakdown(breakdown = breakdown)
+                                        }
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "Xem hồ sơ & biểu đồ tương thích đầy đủ",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
                                 }
+                            }
+
+                            if (state.similarListings.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    HomieSectionHeader(title = "Tin tương tự gần đây")
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = PaddingValues(bottom = 20.dp)
+                                    ) {
+                                        items(state.similarListings, key = { it.listing.id }) { similar ->
+                                            Box(modifier = Modifier.width(280.dp)) {
+                                                ListingCard(
+                                                    item = similar,
+                                                    onClick = { onOpenListing(similar.listing.id) },
+                                                    onToggleSave = {},
+                                                    showSaveButton = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
+
+                    // Floating dark glass top action bar over the hero photo
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HomieIconGlassButton(
+                            onClick = onBack,
+                            contentDescription = "Quay lại",
+                            darkOverlay = true
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = null
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HomieIconGlassButton(
+                                onClick = onToggleSave,
+                                contentDescription = if (item.isSaved) "Bỏ lưu" else "Lưu tin",
+                                darkOverlay = true
+                            ) {
+                                Icon(
+                                    imageVector = if (item.isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = null,
+                                    tint = if (item.isSaved) MaterialTheme.colorScheme.primary else Color.White
+                                )
+                            }
+                            HomieIconGlassButton(
+                                onClick = { onShare(item) },
+                                contentDescription = "Chia sẻ",
+                                darkOverlay = true
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = null
+                                )
+                            }
+                            HomieIconGlassButton(
+                                onClick = onReport,
+                                contentDescription = "Báo cáo",
+                                darkOverlay = true
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = null
+                                )
                             }
                         }
                     }
@@ -480,30 +616,56 @@ internal fun ListingDetailContent(
 }
 
 @Composable
-private fun GalleryHeader(
+private fun FloatingBackOnlyBar(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        HomieIconGlassButton(
+            onClick = onBack,
+            contentDescription = "Quay lại"
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroPhotoPager(
     imageUrls: List<String>,
     roomTypeLabel: String,
     onImageClick: (Int) -> Unit
 ) {
+    val tokens = HomieTheme.tokens
+
     if (imageUrls.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .height(270.dp)
+                .background(tokens.deckBackdropGradient),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Apartment,
+                    imageVector = Icons.Rounded.Apartment,
                     contentDescription = null,
-                    modifier = Modifier.size(44.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(48.dp),
+                    tint = Color.White.copy(alpha = 0.8f)
                 )
-                Text(roomTypeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = roomTypeLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White.copy(alpha = 0.88f)
+                )
             }
         }
         return
@@ -513,10 +675,11 @@ private fun GalleryHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(240.dp)
+            .height(300.dp)
+            .background(tokens.deckBackdropGradient)
     ) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            AsyncImage(
+            HomieImage(
                 model = imageUrls[page],
                 contentDescription = "Ảnh phòng ${page + 1}",
                 contentScale = ContentScale.Crop,
@@ -525,17 +688,38 @@ private fun GalleryHeader(
                     .clickable { onImageClick(page) }
             )
         }
-        Surface(
+
+        // Top & bottom subtle vignettes for floating button & pill legibility
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(listOf(Color(0x9906131D), Color.Transparent))
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA06131D)))
+                )
+        )
+
+        HomieGlassOverlaySheet(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(12.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                .padding(14.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
-                text = "${pagerState.currentPage + 1}/${imageUrls.size} • Chạm để phóng to",
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelSmall
+                text = "${pagerState.currentPage + 1}/${imageUrls.size} • Chạm phóng to",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White
             )
         }
     }
@@ -553,33 +737,43 @@ private fun FullscreenImageDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            color = Color(0xFF061017)
         ) {
             val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { imageUrls.size })
             Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    AsyncImage(
+                    HomieImage(
                         model = imageUrls[page],
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                IconButton(
+                HomieIconGlassButton(
                     onClick = onDismiss,
+                    contentDescription = "Đóng",
+                    darkOverlay = true,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(16.dp)
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Đóng")
+                    Icon(Icons.Rounded.Close, contentDescription = null)
                 }
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+                HomieGlassOverlaySheet(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
                         .padding(20.dp),
-                    style = MaterialTheme.typography.titleSmall
-                )
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -589,7 +783,8 @@ private fun FullscreenImageDialog(
 private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
@@ -598,8 +793,8 @@ private fun DetailRow(label: String, value: String) {
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -612,29 +807,32 @@ private fun CompatibilityMiniBreakdown(breakdown: CompatibilityBreakdown) {
         "smoking" to "Hút thuốc",
         "pets" to "Thú cưng"
     )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEach { (key, title) ->
             val score = breakdown.criteriaScores[key] ?: 0
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = title,
                     modifier = Modifier.width(74.dp),
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 LinearProgressIndicator(
                     progress = { score / 100f },
                     modifier = Modifier
                         .weight(1f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .height(7.dp)
+                        .clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 Text(
                     text = "$score%",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -663,7 +861,7 @@ private fun ListingDetailPreview() {
         isSaved = true
     )
     HomieTheme {
-        Surface {
+        HomieAuroraBackground {
             ListingDetailContent(
                 state = ListingDetailUiState(
                     isLoading = false,

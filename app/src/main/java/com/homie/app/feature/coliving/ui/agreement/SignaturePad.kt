@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,10 +97,10 @@ internal fun SignaturePad(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(160.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                .height(172.dp)
+                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (strokes.isEmpty() && currentStroke.isEmpty()) {
@@ -164,8 +165,8 @@ internal fun SignaturePreviewBox(
     Surface(
         modifier = modifier
             .height(48.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small),
-        shape = MaterialTheme.shapes.small,
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

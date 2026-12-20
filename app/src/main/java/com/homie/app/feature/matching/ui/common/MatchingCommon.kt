@@ -1,44 +1,39 @@
 package com.homie.app.feature.matching.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.data.session.SessionState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieMatchBadge
 import com.homie.app.core.ui.theme.HomieTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -50,108 +45,14 @@ internal fun SessionRepository.userIdFlow(): Flow<String?> =
 
 internal const val NOT_SIGNED_IN_MESSAGE = "Bạn chưa đăng nhập"
 
-/** Screen frame shared by the Matching screens: top bar (with back arrow if [onBack] is set) and a snackbar for [userMessage]. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MatchingScaffold(
-    title: String,
-    userMessage: String?,
-    onMessageShown: () -> Unit,
-    modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-    floatingActionButton: @Composable () -> Unit = {},
-    content: @Composable (PaddingValues) -> Unit
-) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(userMessage) {
-        if (userMessage != null) {
-            snackbarHostState.showSnackbar(userMessage)
-            onMessageShown()
-        }
-    }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(text = title) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                        }
-                    }
-                },
-                actions = actions
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = floatingActionButton,
-        content = content
-    )
-}
-
-/** Circle with the initial of [name]. */
-@Composable
-internal fun UserAvatar(name: String, modifier: Modifier = Modifier, size: Int = 44) {
-    Box(
-        modifier = modifier
-            .size(size.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    }
-}
-
-/** "87% hợp" pill. */
-@Composable
-internal fun ScoreBadge(percent: Int, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer
-    ) {
-        Text(
-            text = "$percent% hợp",
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
-        )
-    }
-}
-
-/** Small rounded label, e.g. an appointment status or a member count. */
-@Composable
-internal fun StatusPill(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(modifier = modifier, shape = CircleShape, color = containerColor) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor
-        )
-    }
-}
-
 /** Read-only row of five stars, [rating] rounded to the nearest whole star. */
 @Composable
 internal fun StarRow(rating: Double, modifier: Modifier = Modifier, starSize: Int = 16) {
     val filled = Math.round(rating).toInt()
-    Row(modifier = modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         (1..5).forEach { star ->
             Icon(
-                imageVector = if (star <= filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                imageVector = if (star <= filled) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 contentDescription = null,
                 modifier = Modifier.size(starSize.dp),
                 tint = MaterialTheme.colorScheme.tertiary
@@ -160,14 +61,14 @@ internal fun StarRow(rating: Double, modifier: Modifier = Modifier, starSize: In
     }
 }
 
-/** Bubble corners: the corner nearest the sender stays sharp, like a speech tail. */
+/** Bubble corners: the corner nearest the sender stays crisp, like a speech tail. */
 internal fun bubbleShape(isMine: Boolean) = if (isMine) {
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+    RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 6.dp)
 } else {
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)
+    RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 18.dp)
 }
 
-/** Pinned message composer shared by Chat and the AI assistant. */
+/** Pinned frosted-glass capsule composer shared by Chat and the AI assistant. */
 @Composable
 internal fun ChatInputBar(
     value: String,
@@ -177,22 +78,64 @@ internal fun ChatInputBar(
     onSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), tonalElevation = 2.dp) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val tokens = HomieTheme.tokens
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = tokens.glassSurfaceElevated,
+            border = BorderStroke(1.dp, tokens.glassBorder),
+            shadowElevation = if (tokens.isDark) 0.dp else 6.dp
         ) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(placeholder) },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 4
-            )
-            FilledIconButton(onClick = onSend, enabled = canSend) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gửi")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    maxLines = 4,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .alpha(if (canSend) 1f else 0.42f)
+                        .clip(CircleShape)
+                        .background(tokens.accentGradient)
+                        .clickable(enabled = canSend, role = Role.Button, onClick = onSend),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Gửi",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -202,9 +145,9 @@ internal fun ChatInputBar(
 @Composable
 private fun CommonPreview() {
     HomieTheme {
-        Surface {
+        HomieAuroraBackground {
             Box(Modifier.padding(16.dp)) {
-                ScoreBadge(87)
+                HomieMatchBadge(87)
             }
         }
     }

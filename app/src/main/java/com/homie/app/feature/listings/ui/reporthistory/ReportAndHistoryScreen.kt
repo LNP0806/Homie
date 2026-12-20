@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,26 +20,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,15 +45,27 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieConfirmDialog
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieScamWarningBanner
+import com.homie.app.core.ui.designsystem.HomieSectionHeader
+import com.homie.app.core.ui.designsystem.HomieSegmentedControl
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.ui.common.ListingFormatters
-import com.homie.app.feature.listings.ui.common.ListingsScaffold
-import com.homie.app.feature.listings.ui.common.ScamWarningBanner
 
 @Composable
 fun ReportAndHistoryScreen(onBack: () -> Unit) {
@@ -113,15 +117,25 @@ internal fun ReportAndHistoryContent(
 ) {
     var confirmClear by remember { mutableStateOf(false) }
 
-    ListingsScaffold(
+    HomieScaffold(
         title = "Báo cáo & Lịch sử xem",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         onBack = onBack,
         actions = {
             if (state.selectedTab == ReportHistoryTab.VIEW_HISTORY && state.historyItems.isNotEmpty()) {
-                IconButton(onClick = { confirmClear = true }) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = "Xóa tất cả lịch sử")
+                HomieIconGlassButton(
+                    onClick = { confirmClear = true },
+                    contentDescription = "Xóa tất cả lịch sử",
+                    size = 40.dp,
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -132,18 +146,17 @@ internal fun ReportAndHistoryContent(
                 .padding(padding)
         ) {
             val tabIdx = if (state.selectedTab == ReportHistoryTab.VIEW_HISTORY) 0 else 1
-            PrimaryTabRow(selectedTabIndex = tabIdx) {
-                Tab(
-                    selected = tabIdx == 0,
-                    onClick = { onSelectTab(ReportHistoryTab.VIEW_HISTORY) },
-                    text = { Text("Đã xem (${state.historyItems.size})") }
-                )
-                Tab(
-                    selected = tabIdx == 1,
-                    onClick = { onSelectTab(ReportHistoryTab.REPORT_LISTING) },
-                    text = { Text("Báo cáo (${state.myReports.size})") }
-                )
-            }
+            HomieSegmentedControl(
+                options = listOf(
+                    "Đã xem (${state.historyItems.size})",
+                    "Báo cáo (${state.myReports.size})"
+                ),
+                selectedIndex = tabIdx,
+                onSelect = { index ->
+                    onSelectTab(if (index == 0) ReportHistoryTab.VIEW_HISTORY else ReportHistoryTab.REPORT_LISTING)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
 
             when {
                 state.isLoading -> LoadingState()
@@ -174,21 +187,17 @@ internal fun ReportAndHistoryContent(
     }
 
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Xóa toàn bộ lịch sử xem?") },
-            text = { Text("Danh sách các tin bạn đã xem gần đây sẽ bị xóa.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onClearHistory()
-                        confirmClear = false
-                    }
-                ) { Text("Xóa hết") }
+        HomieConfirmDialog(
+            title = "Xóa toàn bộ lịch sử xem?",
+            message = "Danh sách các tin bạn đã xem gần đây sẽ bị xóa.",
+            confirmLabel = "Xóa hết",
+            dismissLabel = "Hủy",
+            isDestructive = true,
+            onConfirm = {
+                onClearHistory()
+                confirmClear = false
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Hủy") }
-            }
+            onDismiss = { confirmClear = false }
         )
     }
 }
@@ -204,50 +213,81 @@ private fun ViewHistoryTabContent(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items, key = { it.listing.id }) { entry ->
             val listing = entry.listing
-            Card(shape = RoundedCornerShape(14.dp)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (listing.aiScamFlagged) {
-                        ScamWarningBanner(reason = listing.aiScamReason)
+                        HomieScamWarningBanner(reason = listing.aiScamReason)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 text = listing.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "${ListingFormatters.formatVndPerMonth(listing.pricePerMonthVnd)} • ${listing.district}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "Đã xem ngày ${ListingFormatters.formatDate(entry.viewedAt)}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { onRemoveEntry(listing.id) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xóa khỏi lịch sử")
+                        HomieIconGlassButton(
+                            onClick = { onRemoveEntry(listing.id) },
+                            contentDescription = "Xóa khỏi lịch sử",
+                            size = 36.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { onReportItem(listing.id) }) {
-                            Text("Báo cáo tin này")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        HomieGlassPill(
+                            onClick = { onReportItem(listing.id) },
+                            elevated = true
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Báo cáo tin này",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }
@@ -269,35 +309,35 @@ private fun ReportListingTabContent(
 ) {
     var listingDropdownOpen by remember { mutableStateOf(false) }
     val selectedListing = state.availableListings.firstOrNull { it.id == state.selectedListingId }
+    val tokens = HomieTheme.tokens
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "report_form") {
-            Card(shape = RoundedCornerShape(16.dp)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Gửi báo cáo vi phạm / lừa đảo",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Box {
-                        OutlinedButton(
+                        HomieGlassButton(
+                            text = selectedListing?.title ?: "Chọn tin đăng cần báo cáo",
                             onClick = { listingDropdownOpen = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = selectedListing?.title ?: "Chọn tin đăng cần báo cáo",
-                                maxLines = 1
-                            )
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
                         DropdownMenu(
                             expanded = listingDropdownOpen,
                             onDismissRequest = { listingDropdownOpen = false }
@@ -315,104 +355,114 @@ private fun ReportListingTabContent(
                     }
 
                     if (selectedListing?.aiScamFlagged == true) {
-                        ScamWarningBanner(reason = selectedListing.aiScamReason)
+                        HomieScamWarningBanner(reason = selectedListing.aiScamReason)
                     }
 
-                    Text("Lý do báo cáo", style = MaterialTheme.typography.labelLarge)
+                    Text("Lý do báo cáo", style = MaterialTheme.typography.titleSmall)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ReportReasons.items.forEach { reason ->
-                            FilterChip(
+                            HomieFilterChip(
+                                label = reason,
                                 selected = state.selectedReason == reason,
-                                onClick = { onSelectReason(reason) },
-                                label = { Text(reason) }
+                                onClick = { onSelectReason(reason) }
                             )
                         }
                     }
 
-                    OutlinedTextField(
+                    HomieGlassTextField(
                         value = state.description,
                         onValueChange = onDescriptionChange,
-                        label = { Text("Mô tả chi tiết *") },
-                        placeholder = { Text("VD: Yêu cầu chuyển cọc trước qua Zalo, ảnh lấy từ nguồn khác...") },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = "Mô tả chi tiết *",
+                        placeholder = "VD: Yêu cầu chuyển cọc trước qua Zalo, ảnh lấy từ nguồn khác...",
+                        singleLine = false,
                         minLines = 3
                     )
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(onClick = onPickEvidence) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                            Text(" Ảnh chứng cứ (${state.evidenceUris.size}/5)")
+                    HomieGlassButton(
+                        text = "Ảnh chứng cứ (${state.evidenceUris.size}/5)",
+                        onClick = onPickEvidence,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                    }
+                    )
 
                     if (state.evidenceUris.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(state.evidenceUris, key = { it }) { uri ->
-                                Box(modifier = Modifier.size(72.dp)) {
-                                    AsyncImage(
+                                Box(modifier = Modifier.size(78.dp)) {
+                                    HomieImage(
                                         model = uri,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                     )
-                                    IconButton(
+                                    HomieIconGlassButton(
                                         onClick = { onRemoveEvidence(uri) },
+                                        contentDescription = "Xóa",
+                                        size = 24.dp,
+                                        darkOverlay = true,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .size(22.dp)
+                                            .padding(4.dp)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Xóa", tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    Button(
+                    HomieGradientButton(
+                        text = if (state.isSubmitting) "Đang gửi..." else "Gửi báo cáo",
                         onClick = onSubmitReport,
                         enabled = !state.isSubmitting,
+                        loading = state.isSubmitting,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (state.isSubmitting) "Đang gửi..." else "Gửi báo cáo")
-                    }
+                    )
                 }
             }
         }
 
         item(key = "my_reports_header") {
-            Text(
-                text = "Trạng thái báo cáo đã gửi (${state.myReports.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+            HomieSectionHeader(
+                title = "Báo cáo đã gửi (${state.myReports.size})",
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
 
         if (state.myReports.isEmpty()) {
             item(key = "no_reports") {
-                Text(
-                    text = "Bạn chưa gửi báo cáo nào.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Bạn chưa gửi báo cáo nào.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
             items(state.myReports, key = { it.id }) { report ->
-                Card(shape = RoundedCornerShape(14.dp)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                val (statusBg, statusFg) = when (report.status) {
+                    "resolved" -> tokens.successContainer to tokens.onSuccessContainer
+                    "reviewing" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                    "dismissed" -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                }
+                HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -422,24 +472,24 @@ private fun ReportListingTabContent(
                                 text = report.reason,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    text = ListingFormatters.formatReportStatusLabel(report.status),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
+                            HomieStatusPill(
+                                text = ListingFormatters.formatReportStatusLabel(report.status),
+                                containerColor = statusBg,
+                                contentColor = statusFg
+                            )
                         }
-                        Text(report.description, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = report.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (report.adminActionLog.isNotBlank()) {
                             Text(
                                 text = "Phản hồi: ${report.adminActionLog}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
@@ -464,7 +514,7 @@ private fun ReportListingTabContent(
 @Composable
 private fun ReportAndHistoryPreview() {
     HomieTheme {
-        Surface {
+        HomieAuroraBackground {
             ReportAndHistoryContent(
                 state = ReportAndHistoryUiState(
                     isLoading = false,

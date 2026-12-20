@@ -2,8 +2,10 @@ package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,33 +14,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -61,9 +59,26 @@ import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieDestructiveButton
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieSegmentedControl
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.ModerationAction
+
+private data class InspectedKycDoc(
+    val request: VerificationRequest,
+    val title: String,
+    val imageUrl: String
+)
 
 @Composable
 fun AdminModerationScreen(
@@ -103,10 +118,13 @@ internal fun AdminModerationContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
-    var inspectingKyc by remember { mutableStateOf<Pair<VerificationRequest, String>?>(null) }
+    var inspectingKyc by remember { mutableStateOf<InspectedKycDoc?>(null) }
+    val tokens = HomieTheme.tokens
+    val dialogShape = RoundedCornerShape(tokens.sheetCornerRadius)
 
-    AdminScaffold(
+    HomieScaffold(
         title = "Kiểm duyệt",
+        subtitle = "${state.pendingKycCount} KYC chờ • ${state.openReportCount} báo cáo mở",
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown
@@ -124,21 +142,15 @@ internal fun AdminModerationContent(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    PrimaryTabRow(
-                        selectedTabIndex = state.selectedTab.ordinal,
-                        containerColor = MaterialTheme.colorScheme.background
-                    ) {
-                        Tab(
-                            selected = state.selectedTab == ModerationTab.KYC,
-                            onClick = { onSelectTab(ModerationTab.KYC) },
-                            text = { Text("KYC (${state.pendingKycCount})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                        Tab(
-                            selected = state.selectedTab == ModerationTab.REPORTS,
-                            onClick = { onSelectTab(ModerationTab.REPORTS) },
-                            text = { Text("Báo cáo (${state.openReportCount})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
+                    HomieSegmentedControl(
+                        options = listOf(
+                            "Duyệt KYC (${state.pendingKycCount})",
+                            "Báo cáo (${state.openReportCount})"
+                        ),
+                        selectedIndex = state.selectedTab.ordinal,
+                        onSelect = { idx -> onSelectTab(ModerationTab.entries[idx]) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
 
                     when (state.selectedTab) {
                         ModerationTab.KYC -> {
@@ -147,13 +159,15 @@ internal fun AdminModerationContent(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     items(state.verifications, key = { it.id }) { req ->
                                         KycCard(
                                             request = req,
-                                            onInspectDoc = { docTitle -> inspectingKyc = req to docTitle },
+                                            onInspectDoc = { docTitle, imageUrl ->
+                                                inspectingKyc = InspectedKycDoc(req, docTitle, imageUrl)
+                                            },
                                             onApprove = { onApproveKyc(req.id) },
                                             onReject = { onOpenRejectDialog(req) }
                                         )
@@ -168,8 +182,8 @@ internal fun AdminModerationContent(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     items(state.reports, key = { it.id }) { report ->
                                         ReportCard(
@@ -183,41 +197,56 @@ internal fun AdminModerationContent(
                     }
                 }
 
-                inspectingKyc?.let { (req, docTitle) ->
+                inspectingKyc?.let { doc ->
+                    val req = doc.request
                     AlertDialog(
                         onDismissRequest = { inspectingKyc = null },
-                        title = { Text(docTitle) },
+                        shape = dialogShape,
+                        containerColor = tokens.glassSurfaceElevated,
+                        title = { Text(doc.title, style = MaterialTheme.typography.titleLarge) },
                         text = {
                             Column(
                                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, tokens.glassBorder)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (docTitle.contains("Selfie")) Icons.Default.Face else Icons.Default.Badge,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(40.dp),
-                                            tint = MaterialTheme.colorScheme.secondary
+                                    if (doc.imageUrl.isNotBlank()) {
+                                        HomieImage(
+                                            model = doc.imageUrl,
+                                            contentDescription = doc.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(210.dp)
                                         )
-                                        Text(
-                                            text = "Bản đối chiếu: $docTitle",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "Chế độ dữ liệu mẫu hiển thị thông tin OCR đã trích xuất.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    } else {
+                                        Column(
+                                            modifier = Modifier.padding(24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (doc.title.contains("Selfie")) Icons.Rounded.Face else Icons.Rounded.Badge,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(44.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = "Bản đối chiếu: ${doc.title}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "Chế độ dữ liệu mẫu hiển thị thông tin OCR đã trích xuất.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                                 Text("Họ tên (OCR): ${req.extractedFullName.ifBlank { "—" }}", style = MaterialTheme.typography.bodyMedium)
@@ -235,18 +264,23 @@ internal fun AdminModerationContent(
                     var reason by remember(req.id) { mutableStateOf("") }
                     AlertDialog(
                         onDismissRequest = onDismissRejectDialog,
-                        title = { Text("Từ chối KYC: ${req.extractedFullName}") },
+                        shape = dialogShape,
+                        containerColor = tokens.glassSurfaceElevated,
+                        title = { Text("Từ chối KYC: ${req.extractedFullName}", style = MaterialTheme.typography.titleLarge) },
                         text = {
-                            OutlinedTextField(
+                            HomieGlassTextField(
                                 value = reason,
                                 onValueChange = { reason = it },
-                                label = { Text("Lý do từ chối (bắt buộc)") },
-                                minLines = 2,
-                                modifier = Modifier.fillMaxWidth()
+                                label = "Lý do từ chối (bắt buộc)",
+                                singleLine = false,
+                                minLines = 2
                             )
                         },
                         confirmButton = {
-                            Button(onClick = { onConfirmReject(req.id, reason) }) { Text("Xác nhận từ chối") }
+                            HomieDestructiveButton(
+                                text = "Xác nhận từ chối",
+                                onClick = { onConfirmReject(req.id, reason) }
+                            )
                         },
                         dismissButton = { TextButton(onClick = onDismissRejectDialog) { Text("Huỷ") } }
                     )
@@ -261,7 +295,9 @@ internal fun AdminModerationContent(
                     var note by remember(report.id) { mutableStateOf("") }
                     AlertDialog(
                         onDismissRequest = onDismissResolveDialog,
-                        title = { Text("Xử lý báo cáo #${report.id}") },
+                        shape = dialogShape,
+                        containerColor = tokens.glassSurfaceElevated,
+                        title = { Text("Xử lý báo cáo #${report.id}", style = MaterialTheme.typography.titleLarge) },
                         text = {
                             Column(
                                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -270,29 +306,30 @@ internal fun AdminModerationContent(
                                 Text("Chọn biện pháp xử lý:", style = MaterialTheme.typography.labelMedium)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     ModerationAction.entries.forEach { action ->
-                                        FilterChip(
+                                        HomieFilterChip(
+                                            label = action.label,
                                             selected = selectedAction == action,
-                                            onClick = { selectedAction = action },
-                                            label = { Text(action.label) }
+                                            onClick = { selectedAction = action }
                                         )
                                     }
                                 }
-                                OutlinedTextField(
+                                HomieGlassTextField(
                                     value = note,
                                     onValueChange = { note = it },
-                                    label = { Text("Ghi chú nhật ký xử lý") },
-                                    minLines = 2,
-                                    modifier = Modifier.fillMaxWidth()
+                                    label = "Ghi chú nhật ký xử lý",
+                                    singleLine = false,
+                                    minLines = 2
                                 )
                             }
                         },
                         confirmButton = {
-                            Button(onClick = { onConfirmResolve(report.id, selectedAction, note) }) {
-                                Text("Áp dụng")
-                            }
+                            HomieGradientButton(
+                                text = "Áp dụng",
+                                onClick = { onConfirmResolve(report.id, selectedAction, note) }
+                            )
                         },
                         dismissButton = { TextButton(onClick = onDismissResolveDialog) { Text("Huỷ") } }
                     )
@@ -305,27 +342,26 @@ internal fun AdminModerationContent(
 @Composable
 private fun KycCard(
     request: VerificationRequest,
-    onInspectDoc: (String) -> Unit,
+    onInspectDoc: (String, String) -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
     val isPending = request.status == VerificationStatus.PENDING
     val scheme = MaterialTheme.colorScheme
+    val tokens = HomieTheme.tokens
     val (bg, fg) = when (request.status) {
-        VerificationStatus.VERIFIED -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        VerificationStatus.VERIFIED -> tokens.successContainer to tokens.onSuccessContainer
         VerificationStatus.REJECTED -> scheme.errorContainer to scheme.onErrorContainer
         else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
     }
-    OutlinedCard(
+    val displayName = request.extractedFullName.ifBlank { request.userId }
+
+    HomieGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = AdminCardShape,
-        colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        elevated = isPending,
+        borderColor = if (isPending) scheme.primary.copy(alpha = 0.35f) else tokens.glassBorder
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -333,74 +369,110 @@ private fun KycCard(
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Badge, contentDescription = null, tint = scheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = request.extractedFullName.ifBlank { request.userId },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    HomieAvatar(
+                        name = displayName,
+                        photoUrl = request.selfieImageUrl.ifBlank { null },
+                        size = 42.dp,
+                        isVerified = request.status == VerificationStatus.VERIFIED
                     )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "CCCD: ${request.idCardNumber.ifBlank { "—" }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
-                AdminPill(verificationStatusLabel(request.status), bg, fg)
+                HomieStatusPill(
+                    text = verificationStatusLabel(request.status),
+                    containerColor = bg,
+                    contentColor = fg
+                )
             }
-            Text("Số CCCD (OCR): ${request.idCardNumber}", style = MaterialTheme.typography.bodySmall)
-            Text(
-                text = "Email SV: ${request.studentEmail}",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
 
-            // Interactive document preview tiles for inspection before approval
+            if (request.studentEmail.isNotBlank()) {
+                Text(
+                    text = "Email SV: ${request.studentEmail}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+
+            // Document preview tiles with HomieImage for CCCD front/back & Selfie
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                KycDocTile(
+                KycDocPreviewTile(
                     label = "CCCD trước",
-                    icon = Icons.Default.Image,
-                    onClick = { onInspectDoc("CCCD mặt trước") },
+                    imageUrl = request.frontIdImageUrl,
+                    fallbackIcon = Icons.Rounded.Image,
+                    onClick = { onInspectDoc("CCCD mặt trước", request.frontIdImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
-                KycDocTile(
+                KycDocPreviewTile(
                     label = "CCCD sau",
-                    icon = Icons.Default.Image,
-                    onClick = { onInspectDoc("CCCD mặt sau") },
+                    imageUrl = request.backIdImageUrl,
+                    fallbackIcon = Icons.Rounded.Badge,
+                    onClick = { onInspectDoc("CCCD mặt sau", request.backIdImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
-                KycDocTile(
+                KycDocPreviewTile(
                     label = "Selfie",
-                    icon = Icons.Default.Face,
-                    onClick = { onInspectDoc("Ảnh Selfie đối chiếu") },
+                    imageUrl = request.selfieImageUrl,
+                    fallbackIcon = Icons.Rounded.Face,
+                    onClick = { onInspectDoc("Ảnh Selfie đối chiếu", request.selfieImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
             }
 
             if (request.rejectionReason.isNotBlank()) {
-                Text(
-                    text = "Lý do từ chối: ${request.rejectionReason}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.error
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.errorContainer
+                ) {
+                    Text(
+                        text = "Lý do từ chối: ${request.rejectionReason}",
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onErrorContainer
+                    )
+                }
             }
+
             if (isPending) {
                 Row(
-                    modifier = Modifier.padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(onClick = onApprove, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Duyệt", maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Từ chối", maxLines = 1, softWrap = false)
+                    HomieGradientButton(
+                        text = "Duyệt",
+                        onClick = onApprove,
+                        modifier = Modifier.weight(1f),
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    )
+                    HomieDestructiveButton(
+                        text = "Từ chối",
+                        onClick = onReject,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Từ chối", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
             }
@@ -409,34 +481,52 @@ private fun KycCard(
 }
 
 @Composable
-private fun KycDocTile(
+private fun KycDocPreviewTile(
     label: String,
-    icon: ImageVector,
+    imageUrl: String,
+    fallbackIcon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = HomieTheme.tokens
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, tokens.glassBorder)
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = "Xem $label",
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.secondary
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (imageUrl.isNotBlank()) {
+                HomieImage(
+                    model = imageUrl,
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = fallbackIcon,
+                        contentDescription = "Xem $label",
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Text(
                 text = label,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -457,54 +547,106 @@ private fun ReportCard(
         else -> "Chờ xử lý"
     }
     val scheme = MaterialTheme.colorScheme
+    val tokens = HomieTheme.tokens
     val (bg, fg) = if (isOpen) {
         scheme.errorContainer to scheme.onErrorContainer
     } else {
-        scheme.secondaryContainer to scheme.onSecondaryContainer
+        tokens.successContainer to tokens.onSuccessContainer
     }
-    OutlinedCard(
+
+    HomieGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = AdminCardShape,
-        colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        elevated = isOpen,
+        borderColor = if (isOpen) scheme.error.copy(alpha = 0.4f) else tokens.glassBorder
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "$typeLabel • ${report.reason}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isOpen) scheme.errorContainer else scheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ReportProblem,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (isOpen) scheme.error else scheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "$typeLabel • ${report.reason}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
-                AdminPill(statusLabel, bg, fg)
+                HomieStatusPill(text = statusLabel, containerColor = bg, contentColor = fg)
             }
-            Text(report.description, style = MaterialTheme.typography.bodySmall)
+
             Text(
-                text = "Đối tượng: ${report.targetId} • Người báo cáo: ${report.reporterId}",
+                text = report.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface
+            )
+
+            Text(
+                text = "Đối tượng: ${report.targetId} • Báo cáo bởi: ${report.reporterId}",
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant
             )
-            if (report.adminActionLog.isNotBlank()) {
-                Text(
-                    text = "Nhật ký: ${report.adminActionLog}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.primary
-                )
-            }
-            if (isOpen) {
-                Button(onClick = onResolve, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Xử lý vi phạm")
+
+            if (report.evidenceUrls.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(report.evidenceUrls) { url ->
+                        HomieImage(
+                            model = url,
+                            contentDescription = "Bằng chứng báo cáo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    }
                 }
+            }
+
+            if (report.adminActionLog.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.primaryContainer.copy(alpha = 0.5f)
+                ) {
+                    Text(
+                        text = "Nhật ký xử lý: ${report.adminActionLog}",
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            if (isOpen) {
+                HomieGradientButton(
+                    text = "Xử lý vi phạm",
+                    onClick = onResolve,
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                )
             }
         }
     }
@@ -515,40 +657,42 @@ private fun ReportCard(
 @Composable
 private fun AdminModerationPreview() {
     HomieTheme {
-        AdminModerationContent(
-            state = AdminModerationUiState(
-                isLoading = false,
-                verifications = listOf(
-                    VerificationRequest(
-                        id = "k1",
-                        userId = "demo_minh",
-                        studentEmail = "22120321@hcmut.edu.vn",
-                        idCardNumber = "079202014589",
-                        extractedFullName = "NGUYỄN QUANG MINH"
+        HomieAuroraBackground {
+            AdminModerationContent(
+                state = AdminModerationUiState(
+                    isLoading = false,
+                    verifications = listOf(
+                        VerificationRequest(
+                            id = "k1",
+                            userId = "demo_minh",
+                            studentEmail = "22120321@hcmut.edu.vn",
+                            idCardNumber = "079202014589",
+                            extractedFullName = "NGUYỄN QUANG MINH"
+                        )
+                    ),
+                    reports = listOf(
+                        Report(
+                            id = "r1",
+                            reporterId = "demo_linh",
+                            targetType = "listing",
+                            targetId = "lst_3",
+                            reason = "Nghi ngờ lừa đảo",
+                            description = "Giá rẻ bất thường."
+                        )
                     )
                 ),
-                reports = listOf(
-                    Report(
-                        id = "r1",
-                        reporterId = "demo_linh",
-                        targetType = "listing",
-                        targetId = "lst_3",
-                        reason = "Nghi ngờ lừa đảo",
-                        description = "Giá rẻ bất thường."
-                    )
-                )
-            ),
-            onBack = {},
-            onSelectTab = {},
-            onApproveKyc = {},
-            onOpenRejectDialog = {},
-            onDismissRejectDialog = {},
-            onConfirmReject = { _, _ -> },
-            onOpenResolveDialog = {},
-            onDismissResolveDialog = {},
-            onConfirmResolve = { _, _, _ -> },
-            onMessageShown = {},
-            onRetry = {}
-        )
+                onBack = {},
+                onSelectTab = {},
+                onApproveKyc = {},
+                onOpenRejectDialog = {},
+                onDismissRejectDialog = {},
+                onConfirmReject = { _, _ -> },
+                onOpenResolveDialog = {},
+                onDismissResolveDialog = {},
+                onConfirmResolve = { _, _, _ -> },
+                onMessageShown = {},
+                onRetry = {}
+            )
+        }
     }
 }

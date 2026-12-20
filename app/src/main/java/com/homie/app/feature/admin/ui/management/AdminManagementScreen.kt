@@ -1,7 +1,6 @@
 package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,27 +15,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,7 +55,22 @@ import com.homie.app.core.model.User
 import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieConfirmDialog
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieScamWarningBanner
+import com.homie.app.core.ui.designsystem.HomieSectionHeader
+import com.homie.app.core.ui.designsystem.HomieSegmentedControl
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.AdminAgreementTemplate
 import com.homie.app.feature.admin.data.AdminCategory
@@ -129,8 +140,9 @@ internal fun AdminManagementContent(
 ) {
     var pendingDelete by remember { mutableStateOf<PendingAdminDelete?>(null) }
 
-    AdminScaffold(
+    HomieScaffold(
         title = "Quản trị hệ thống",
+        subtitle = "${state.users.size} tài khoản • ${state.listings.size} tin đăng",
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown
@@ -148,18 +160,12 @@ internal fun AdminManagementContent(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    PrimaryTabRow(
-                        selectedTabIndex = state.selectedTab.ordinal,
-                        containerColor = MaterialTheme.colorScheme.background
-                    ) {
-                        ManagementTab.entries.forEach { tab ->
-                            Tab(
-                                selected = state.selectedTab == tab,
-                                onClick = { onSelectTab(tab) },
-                                text = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
+                    HomieSegmentedControl(
+                        options = listOf("Người dùng", "Tin đăng", "Danh mục"),
+                        selectedIndex = state.selectedTab.ordinal,
+                        onSelect = { idx -> onSelectTab(ManagementTab.entries[idx]) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
 
                     when (state.selectedTab) {
                         ManagementTab.USERS -> UsersTab(
@@ -214,9 +220,11 @@ internal fun AdminManagementContent(
                         is PendingAdminDelete.CategoryItem -> "Xoá danh mục?" to "Danh mục \"${target.name}\" sẽ bị gỡ khỏi cấu hình."
                         is PendingAdminDelete.TemplateItem -> "Xoá mẫu thoả thuận?" to "Mẫu \"${target.name}\" sẽ bị xoá khỏi danh sách."
                     }
-                    AdminConfirmDialog(
+                    HomieConfirmDialog(
                         title = title,
                         message = message,
+                        confirmLabel = "Xoá",
+                        isDestructive = true,
                         onConfirm = {
                             when (target) {
                                 is PendingAdminDelete.UserItem -> onDeleteUser(target.uid)
@@ -244,28 +252,38 @@ private fun UsersTab(
     onRequestDeleteUser: (User) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val tokens = HomieTheme.tokens
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            OutlinedTextField(
+            HomieGlassTextField(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                placeholder = { Text("Tìm theo tên, email, trường/công ty...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (state.searchQuery.isNotBlank()) {
+                    {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xoá tìm kiếm")
+                        }
+                    }
+                } else {
+                    null
+                },
+                placeholder = "Tìm theo tên, email, trường/công ty...",
+                singleLine = true
             )
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    FilterChip(
+                    HomieFilterChip(
+                        label = "Tất cả (${state.users.size})",
                         selected = state.selectedUserStatus == null,
-                        onClick = { onSelectUserStatus(null) },
-                        label = { Text("Tất cả (${state.users.size})") }
+                        onClick = { onSelectUserStatus(null) }
                     )
                 }
                 listOf(
@@ -274,31 +292,40 @@ private fun UsersTab(
                     VerificationStatus.UNVERIFIED
                 ).forEach { st ->
                     item {
-                        FilterChip(
+                        HomieFilterChip(
+                            label = verificationStatusLabel(st),
                             selected = state.selectedUserStatus == st,
-                            onClick = { onSelectUserStatus(st) },
-                            label = { Text(verificationStatusLabel(st)) }
+                            onClick = { onSelectUserStatus(st) }
                         )
                     }
                 }
             }
         }
         items(state.filteredUsers, key = { it.uid }) { user ->
-            OutlinedCard(
+            val isAdmin = user.role == UserRole.ADMIN
+            val (pillBg, pillFg) = when {
+                isAdmin -> scheme.primaryContainer to scheme.onPrimaryContainer
+                user.verificationStatus == VerificationStatus.VERIFIED -> tokens.successContainer to tokens.onSuccessContainer
+                user.verificationStatus == VerificationStatus.PENDING -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+                else -> scheme.surfaceVariant to scheme.onSurfaceVariant
+            }
+            HomieGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AdminCardShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+                contentPadding = PaddingValues(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        HomieAvatar(
+                            name = user.displayName,
+                            photoUrl = user.avatarUrl,
+                            size = 42.dp,
+                            showGradientRing = isAdmin,
+                            isVerified = user.verificationStatus == VerificationStatus.VERIFIED
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = user.displayName,
@@ -315,19 +342,10 @@ private fun UsersTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        AdminPill(
-                            text = if (user.role == UserRole.ADMIN) "ADMIN" else verificationStatusLabel(user.verificationStatus),
-                            containerColor = if (user.role == UserRole.ADMIN) {
-                                scheme.primaryContainer
-                            } else {
-                                scheme.secondaryContainer
-                            },
-                            contentColor = if (user.role == UserRole.ADMIN) {
-                                scheme.onPrimaryContainer
-                            } else {
-                                scheme.onSecondaryContainer
-                            }
+                        HomieStatusPill(
+                            text = if (isAdmin) "ADMIN" else verificationStatusLabel(user.verificationStatus),
+                            containerColor = pillBg,
+                            contentColor = pillFg
                         )
                     }
                     Row(
@@ -335,18 +353,41 @@ private fun UsersTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = { onToggleRole(user.uid) }) {
-                            Text(if (user.role == UserRole.ADMIN) "Hạ quyền User" else "Cấp Admin", maxLines = 1)
-                        }
-                        IconButton(onClick = { onToggleVisibility(user.uid) }) {
+                        HomieGlassButton(
+                            text = if (isAdmin) "Hạ quyền User" else "Cấp Admin",
+                            onClick = { onToggleRole(user.uid) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.AdminPanelSettings,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
+                        HomieIconGlassButton(
+                            onClick = { onToggleVisibility(user.uid) },
+                            contentDescription = if (user.isProfileVisible) "Ẩn hồ sơ" else "Hiện hồ sơ",
+                            size = 44.dp
+                        ) {
                             Icon(
-                                imageVector = if (user.isProfileVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (user.isProfileVisible) "Ẩn hồ sơ" else "Hiện hồ sơ"
+                                imageVector = if (user.isProfileVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (user.isProfileVisible) scheme.primary else scheme.onSurfaceVariant
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onRequestDeleteUser(user) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tài khoản", tint = scheme.error)
+                        HomieIconGlassButton(
+                            onClick = { onRequestDeleteUser(user) },
+                            contentDescription = "Xoá tài khoản",
+                            size = 44.dp
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = scheme.error
+                            )
                         }
                     }
                 }
@@ -365,118 +406,157 @@ private fun ListingsTab(
     onRequestDeleteListing: (Listing) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val tokens = HomieTheme.tokens
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            OutlinedTextField(
+            HomieGlassTextField(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                placeholder = { Text("Tìm theo tiêu đề, quận, địa chỉ...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (state.searchQuery.isNotBlank()) {
+                    {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xoá tìm kiếm")
+                        }
+                    }
+                } else {
+                    null
+                },
+                placeholder = "Tìm theo tiêu đề, quận, địa chỉ...",
+                singleLine = true
             )
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    FilterChip(
+                    HomieFilterChip(
+                        label = "AI cảnh báo",
                         selected = state.onlyScamFlagged,
                         onClick = onToggleOnlyScamFlagged,
-                        label = { Text("AI cảnh báo lừa đảo") },
-                        leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = if (state.onlyScamFlagged) Color.White else scheme.error
+                            )
+                        }
                     )
                 }
                 item {
-                    FilterChip(
+                    HomieFilterChip(
+                        label = "Tất cả (${state.listings.size})",
                         selected = state.selectedListingStatus == null,
-                        onClick = { onSelectListingStatus(null) },
-                        label = { Text("Tất cả (${state.listings.size})") }
+                        onClick = { onSelectListingStatus(null) }
                     )
                 }
                 listOf(ListingStatus.ACTIVE, ListingStatus.HIDDEN, ListingStatus.MATCHED).forEach { st ->
                     item {
-                        FilterChip(
+                        HomieFilterChip(
+                            label = listingStatusLabel(st),
                             selected = state.selectedListingStatus == st,
-                            onClick = { onSelectListingStatus(st) },
-                            label = { Text(listingStatusLabel(st)) }
+                            onClick = { onSelectListingStatus(st) }
                         )
                     }
                 }
             }
         }
         items(state.filteredListings, key = { it.id }) { listing ->
-            OutlinedCard(
+            val (stBg, stFg) = when (listing.status) {
+                ListingStatus.ACTIVE -> tokens.successContainer to tokens.onSuccessContainer
+                ListingStatus.HIDDEN -> scheme.errorContainer to scheme.onErrorContainer
+                else -> scheme.secondaryContainer to scheme.onSecondaryContainer
+            }
+            HomieGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AdminCardShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (listing.aiScamFlagged) scheme.error.copy(alpha = 0.45f) else scheme.outlineVariant
-                )
+                borderColor = if (listing.aiScamFlagged) scheme.error.copy(alpha = 0.5f) else tokens.glassBorder,
+                contentPadding = PaddingValues(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = listing.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        AdminPill(
-                            text = listingStatusLabel(listing.status),
-                            containerColor = scheme.secondaryContainer,
-                            contentColor = scheme.onSecondaryContainer
-                        )
-                    }
-                    Text(
-                        text = "${formatAdminVnd(listing.pricePerMonthVnd)}/tháng • ${listing.district} • ${listing.viewCount} lượt xem",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                    if (listing.aiScamFlagged) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = scheme.error
+                        if (listing.imageUrls.isNotEmpty()) {
+                            HomieImage(
+                                model = listing.imageUrls.first(),
+                                contentDescription = listing.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                             )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = listing.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                HomieStatusPill(
+                                    text = listingStatusLabel(listing.status),
+                                    containerColor = stBg,
+                                    contentColor = stFg
+                                )
+                            }
                             Text(
-                                text = "AI cảnh báo: ${listing.aiScamReason}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.error,
-                                fontWeight = FontWeight.SemiBold
+                                text = "${formatAdminVnd(listing.pricePerMonthVnd)}/tháng • ${listing.district} • ${listing.viewCount} lượt xem",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
+
+                    if (listing.aiScamFlagged) {
+                        HomieScamWarningBanner(reason = listing.aiScamReason)
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = { onToggleHidden(listing.id, listing.status) }) {
-                            Text(if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin", maxLines = 1)
-                        }
+                        HomieGlassButton(
+                            text = if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin",
+                            onClick = { onToggleHidden(listing.id, listing.status) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (listing.status == ListingStatus.HIDDEN) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onRequestDeleteListing(listing) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tin", tint = scheme.error)
+                        HomieIconGlassButton(
+                            onClick = { onRequestDeleteListing(listing) },
+                            contentDescription = "Xoá tin",
+                            size = 44.dp
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = scheme.error
+                            )
                         }
                     }
                 }
@@ -498,46 +578,43 @@ private fun ConfigTab(
     val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Danh mục động (${categories.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TextButton(onClick = onOpenAddCategory) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Thêm danh mục")
-                }
-            }
+            HomieSectionHeader(
+                title = "Danh mục động (${categories.size})",
+                actionLabel = "+ Thêm danh mục",
+                onActionClick = onOpenAddCategory
+            )
         }
         items(categories, key = { it.id }) { cat ->
-            OutlinedCard(
+            HomieGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AdminCardShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(categoryTypeLabel(cat.type), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(cat.name, style = MaterialTheme.typography.titleSmall)
+                        HomieStatusPill(
+                            text = categoryTypeLabel(cat.type),
+                            containerColor = scheme.secondaryContainer,
+                            contentColor = scheme.onSecondaryContainer
+                        )
                     }
                     Switch(checked = cat.isActive, onCheckedChange = { onToggleCategoryActive(cat.id) })
                     IconButton(onClick = { onRequestDeleteCategory(cat) }) {
                         Icon(
-                            Icons.Default.DeleteOutline,
+                            Icons.Rounded.DeleteOutline,
                             contentDescription = "Xoá danh mục",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = scheme.onSurfaceVariant
                         )
                     }
@@ -546,43 +623,48 @@ private fun ConfigTab(
         }
 
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Mẫu thoả thuận (${templates.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TextButton(onClick = onOpenAddTemplate) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Thêm mẫu")
-                }
-            }
+            HomieSectionHeader(
+                title = "Mẫu thoả thuận (${templates.size})",
+                actionLabel = "+ Thêm mẫu",
+                onActionClick = onOpenAddTemplate,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
         items(templates, key = { it.id }) { tpl ->
-            OutlinedCard(
+            HomieGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AdminCardShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = scheme.surface),
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(tpl.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(tpl.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         if (tpl.description.isNotBlank()) {
                             Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         }
-                        Text("Giờ yên tĩnh: ${tpl.defaultQuietHours}", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        Text(
+                            text = "Giờ yên tĩnh: ${tpl.defaultQuietHours}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.primary
+                        )
                     }
-                    IconButton(onClick = { onRequestDeleteTemplate(tpl) }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá mẫu", tint = scheme.error)
+                    HomieIconGlassButton(
+                        onClick = { onRequestDeleteTemplate(tpl) },
+                        contentDescription = "Xoá mẫu",
+                        size = 40.dp
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                            tint = scheme.error
+                        )
                     }
                 }
             }
@@ -597,37 +679,43 @@ private fun ManagementDialogs(
     onAddCategory: (String, String) -> Unit,
     onAddTemplate: (String, String, String, String, String, String) -> Unit
 ) {
+    val tokens = HomieTheme.tokens
+    val dialogShape = RoundedCornerShape(tokens.sheetCornerRadius)
+
     when (dialog) {
         ManagementDialog.ADD_CATEGORY -> {
             var type by remember { mutableStateOf(CategoryType.AMENITY) }
             var name by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Thêm danh mục mới") },
+                shape = dialogShape,
+                containerColor = tokens.glassSurfaceElevated,
+                title = { Text("Thêm danh mục mới", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(CategoryType.all) { t ->
-                                FilterChip(
+                                HomieFilterChip(
+                                    label = categoryTypeLabel(t),
                                     selected = type == t,
-                                    onClick = { type = t },
-                                    label = { Text(categoryTypeLabel(t)) }
+                                    onClick = { type = t }
                                 )
                             }
                         }
-                        OutlinedTextField(
+                        HomieGlassTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = { Text("Tên danh mục") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Tên danh mục",
+                            singleLine = true
                         )
                     }
                 },
-                confirmButton = { Button(onClick = { onAddCategory(type, name) }) { Text("Thêm") } },
+                confirmButton = {
+                    HomieGradientButton(text = "Thêm", onClick = { onAddCategory(type, name) })
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -641,22 +729,27 @@ private fun ManagementDialogs(
             var pet by remember { mutableStateOf("Không nuôi thú cưng") }
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Thêm mẫu thoả thuận mới") },
+                shape = dialogShape,
+                containerColor = tokens.glassSurfaceElevated,
+                title = { Text("Thêm mẫu thoả thuận mới", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên mẫu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả ngắn") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = utility, onValueChange = { utility = it }, label = { Text("Chia điện nước") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = quiet, onValueChange = { quiet = it }, label = { Text("Giờ yên tĩnh") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = guest, onValueChange = { guest = it }, label = { Text("Khách qua đêm") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = pet, onValueChange = { pet = it }, label = { Text("Thú cưng") }, modifier = Modifier.fillMaxWidth())
+                        HomieGlassTextField(value = name, onValueChange = { name = it }, label = "Tên mẫu", singleLine = true)
+                        HomieGlassTextField(value = desc, onValueChange = { desc = it }, label = "Mô tả ngắn", singleLine = false)
+                        HomieGlassTextField(value = utility, onValueChange = { utility = it }, label = "Chia điện nước", singleLine = false)
+                        HomieGlassTextField(value = quiet, onValueChange = { quiet = it }, label = "Giờ yên tĩnh", singleLine = false)
+                        HomieGlassTextField(value = guest, onValueChange = { guest = it }, label = "Khách qua đêm", singleLine = false)
+                        HomieGlassTextField(value = pet, onValueChange = { pet = it }, label = "Thú cưng", singleLine = false)
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { onAddTemplate(name, desc, utility, quiet, guest, pet) }) { Text("Lưu mẫu") }
+                    HomieGradientButton(
+                        text = "Lưu mẫu",
+                        onClick = { onAddTemplate(name, desc, utility, quiet, guest, pet) }
+                    )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
@@ -671,32 +764,34 @@ private fun ManagementDialogs(
 @Composable
 private fun AdminManagementPreview() {
     HomieTheme {
-        AdminManagementContent(
-            state = AdminManagementUiState(
-                isLoading = false,
-                users = FakeDataset.users.take(3),
-                listings = listOf(Listing(id = "l1", title = "Phòng Q.5", pricePerMonthVnd = 2_500_000L, district = "Quận 5"))
-            ),
-            onBack = {},
-            onSelectTab = {},
-            onSearchQueryChange = {},
-            onSelectUserStatus = {},
-            onSelectListingStatus = {},
-            onToggleOnlyScamFlagged = {},
-            onOpenDialog = {},
-            onDismissDialog = {},
-            onToggleUserRole = {},
-            onToggleUserVisibility = {},
-            onDeleteUser = {},
-            onToggleListingHidden = { _, _ -> },
-            onDeleteListing = {},
-            onAddCategory = { _, _ -> },
-            onToggleCategoryActive = {},
-            onDeleteCategory = {},
-            onAddTemplate = { _, _, _, _, _, _ -> },
-            onDeleteTemplate = {},
-            onMessageShown = {},
-            onRetry = {}
-        )
+        HomieAuroraBackground {
+            AdminManagementContent(
+                state = AdminManagementUiState(
+                    isLoading = false,
+                    users = FakeDataset.users.take(3),
+                    listings = listOf(Listing(id = "l1", title = "Phòng Q.5", pricePerMonthVnd = 2_500_000L, district = "Quận 5"))
+                ),
+                onBack = {},
+                onSelectTab = {},
+                onSearchQueryChange = {},
+                onSelectUserStatus = {},
+                onSelectListingStatus = {},
+                onToggleOnlyScamFlagged = {},
+                onOpenDialog = {},
+                onDismissDialog = {},
+                onToggleUserRole = {},
+                onToggleUserVisibility = {},
+                onDeleteUser = {},
+                onToggleListingHidden = { _, _ -> },
+                onDeleteListing = {},
+                onAddCategory = { _, _ -> },
+                onToggleCategoryActive = {},
+                onDeleteCategory = {},
+                onAddTemplate = { _, _, _, _, _, _ -> },
+                onDeleteTemplate = {},
+                onMessageShown = {},
+                onRetry = {}
+            )
+        }
     }
 }

@@ -1,11 +1,14 @@
 package com.homie.app
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -13,10 +16,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.session.SessionState
 import com.homie.app.core.ui.session.MockLoginScreen
 import com.homie.app.core.ui.theme.HomieTheme
-import com.homie.app.navigation.HomieApp
 import com.homie.app.feature.matching.call.CallManager
 import com.homie.app.feature.matching.call.EXTRA_ANSWER_CALL
 import com.homie.app.feature.matching.call.EXTRA_OPEN_CALL
+import com.homie.app.navigation.HomieApp
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableSharedFlow
 import javax.inject.Inject
@@ -60,6 +63,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
             val isDarkMode by mainViewModel.isDarkMode.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isDarkMode) {
+                val style = if (isDarkMode) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
 
             val session by mainViewModel.session.collectAsStateWithLifecycle()
             val mockLogin = mainViewModel.isMockLogin

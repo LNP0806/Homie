@@ -3,15 +3,16 @@ package com.homie.app.feature.coliving.ui
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,29 +20,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,10 +62,21 @@ import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.model.Household
 import com.homie.app.core.model.RoommateAgreement
+import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.EmptyStateAction
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
+import com.homie.app.core.ui.designsystem.HomieAuroraBackground
+import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieFilterChip
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassTextField
+import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
+import com.homie.app.core.ui.designsystem.HomieScaffold
+import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.coliving.data.AgreementStatus
 import com.homie.app.feature.coliving.data.AgreementTemplate
@@ -127,20 +135,41 @@ internal fun AgreementContent(
     onRetry: () -> Unit
 ) {
     val selected = state.selectedAgreement
-    ColivingScaffold(
+    val tokens = HomieTheme.tokens
+
+    HomieScaffold(
         title = "Thoả thuận ở ghép",
+        subtitle = state.household?.name,
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         actions = {
             if (selected != null) {
-                IconButton(onClick = onExportPdf) {
-                    Icon(Icons.Default.PictureAsPdf, contentDescription = "Xuất PDF")
+                HomieIconGlassButton(
+                    onClick = onExportPdf,
+                    contentDescription = "Xuất PDF",
+                    size = 40.dp,
+                    modifier = Modifier.padding(end = 6.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
             if (state.household != null) {
-                IconButton(onClick = { onOpenDialog(AgreementDialog.PICK_TEMPLATE) }) {
-                    Icon(Icons.Default.Add, contentDescription = "Tạo từ mẫu")
+                HomieIconGlassButton(
+                    onClick = { onOpenDialog(AgreementDialog.PICK_TEMPLATE) },
+                    contentDescription = "Tạo từ mẫu",
+                    size = 40.dp,
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -170,45 +199,36 @@ internal fun AgreementContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(state.agreements, key = { it.id }) { item ->
-                                FilterChip(
+                                HomieFilterChip(
+                                    label = "v${item.version} • ${agreementStatusLabel(item.status)}",
                                     selected = item.id == selected.id,
-                                    onClick = { onSelectAgreement(item.id) },
-                                    label = {
-                                        Text("v${item.version} • ${agreementStatusLabel(item.status)}")
-                                    }
+                                    onClick = { onSelectAgreement(item.id) }
                                 )
                             }
                         }
                     }
 
-                    // Status & actions header
+                    // Status & actions hero card
                     item {
                         val (bg, fg) = when (selected.status) {
-                            AgreementStatus.ACTIVE ->
-                                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                            AgreementStatus.ACTIVE -> tokens.successContainer to tokens.onSuccessContainer
                             AgreementStatus.PENDING_SIGNATURES ->
                                 MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
                             else ->
                                 MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        OutlinedCard(
+                        HomieGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ColivingCardShape,
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            elevated = true,
+                            shape = RoundedCornerShape(24.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -216,15 +236,16 @@ internal fun AgreementContent(
                                 ) {
                                     Text(
                                         text = "Phiên bản v${selected.version}",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    StatusPill(
+                                    HomieStatusPill(
                                         text = agreementStatusLabel(selected.status),
                                         containerColor = bg,
                                         contentColor = fg
                                     )
                                 }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -236,68 +257,64 @@ internal fun AgreementContent(
                                     )
                                     Text(
                                         text = "${selected.signaturesByUser.size}/${state.members.size} thành viên",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { signProgress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                )
+
+                                OceanGradientProgressBar(progress = signProgress, height = 8.dp)
+
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(
+                                    HomieGradientButton(
+                                        text = if (hasUserSigned) "Ký lại" else "Ký điện tử",
                                         onClick = { onOpenDialog(AgreementDialog.SIGN) },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = if (hasUserSigned) "Ký lại" else "Ký điện tử",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Draw,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    )
+                                    HomieGlassButton(
+                                        text = "Chỉnh sửa",
                                         onClick = { onOpenDialog(AgreementDialog.EDIT_TERMS) },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "Chỉnh sửa",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.weight(1f),
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    )
+                                }
+
+                                HomieGradientButton(
+                                    text = "Xuất PDF thoả thuận",
+                                    onClick = onExportPdf,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.PictureAsPdf,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                }
+                                )
                             }
                         }
                     }
 
-                    // Terms detail card
+                    // Clauses card
                     item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = ColivingCardShape,
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
+                        HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     text = "Chi tiết điều khoản",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -314,67 +331,79 @@ internal fun AgreementContent(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TermRow("Chia điện nước", selected.utilitySplitRule)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TermRow("Giờ yên tĩnh", selected.quietHours)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TermRow("Khách qua đêm", selected.overnightGuestPolicy)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TermRow("Thú cưng", selected.petPolicy)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                ClauseRow(Icons.Rounded.ElectricBolt, "Chia điện nước", selected.utilitySplitRule)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                ClauseRow(Icons.Rounded.Bedtime, "Giờ yên tĩnh", selected.quietHours)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                ClauseRow(Icons.Rounded.Groups, "Khách qua đêm", selected.overnightGuestPolicy)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                ClauseRow(Icons.Rounded.Pets, "Thú cưng", selected.petPolicy)
                             }
                         }
                     }
 
-                    // Signatures card
+                    // Member Signatures card
                     item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = ColivingCardShape,
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
+                        HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     text = "Chữ ký thành viên",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 state.members.forEachIndexed { idx, member ->
                                     val sig = selected.signaturesByUser[member.uid]
+                                    val signed = !sig.isNullOrBlank()
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        MemberAvatar(member.displayName, size = 36)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(member.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = if (sig != null) Icons.Default.CheckCircle else Icons.Default.Schedule,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = if (sig != null) {
-                                                        MaterialTheme.colorScheme.secondary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    }
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (sig != null) "Đã ký xác nhận" else "Đang chờ ký",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
+                                        HomieAvatar(
+                                            name = member.displayName,
+                                            photoUrl = member.avatarUrl,
+                                            size = 40.dp,
+                                            showGradientRing = signed,
+                                            isVerified = member.verificationStatus == VerificationStatus.VERIFIED
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = member.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            HomieStatusPill(
+                                                text = if (signed) "Đã ký" else "Chờ ký",
+                                                containerColor = if (signed) {
+                                                    tokens.successContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.tertiaryContainer
+                                                },
+                                                contentColor = if (signed) {
+                                                    tokens.onSuccessContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = if (signed) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(13.dp),
+                                                        tint = if (signed) {
+                                                            tokens.onSuccessContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                                        }
+                                                    )
+                                                }
+                                            )
                                         }
-                                        if (sig != null) {
+                                        if (!sig.isNullOrBlank()) {
                                             SignaturePreviewBox(
                                                 signatureData = sig,
                                                 modifier = Modifier.width(104.dp)
@@ -382,7 +411,7 @@ internal fun AgreementContent(
                                         }
                                     }
                                     if (idx < state.members.lastIndex) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                                     }
                                 }
                             }
@@ -412,8 +441,9 @@ private fun MoneyHighlightBox(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -428,27 +458,50 @@ private fun MoneyHighlightBox(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 @Composable
-private fun TermRow(label: String, value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
+private fun ClauseRow(icon: ImageVector, label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
@@ -462,6 +515,9 @@ private fun AgreementDialogs(
     onUpdateTerms: (Long, Long, String, String, String, String) -> Unit,
     onSign: (String) -> Unit
 ) {
+    val tokens = HomieTheme.tokens
+    val dialogShape = RoundedCornerShape(tokens.sheetCornerRadius)
+
     when (dialog) {
         AgreementDialog.PICK_TEMPLATE -> {
             var rent by remember { mutableStateOf(agreement.monthlyRentVnd.toString()) }
@@ -469,61 +525,62 @@ private fun AgreementDialogs(
             var chosen by remember(templates) { mutableStateOf(templates.firstOrNull()) }
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Tạo thoả thuận từ mẫu") },
+                shape = dialogShape,
+                containerColor = tokens.glassSurfaceElevated,
+                title = { Text("Tạo thoả thuận từ mẫu", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         templates.forEach { tpl ->
                             val isChosen = chosen?.id == tpl.id
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { chosen = tpl },
-                                border = BorderStroke(
-                                    width = if (isChosen) 1.5.dp else 1.dp,
-                                    color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
+                            HomieGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { chosen = tpl },
+                                shape = RoundedCornerShape(16.dp),
+                                elevated = isChosen,
+                                borderColor = if (isChosen) MaterialTheme.colorScheme.primary else tokens.glassBorder,
+                                contentPadding = PaddingValues(12.dp)
                             ) {
-                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = if (isChosen) "✓ ${tpl.name}" else tpl.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                Text(
+                                    text = if (isChosen) "✓ ${tpl.name}" else tpl.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = tpl.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                        OutlinedTextField(
+                        HomieGlassTextField(
                             value = rent,
                             onValueChange = { rent = it.filter(Char::isDigit) },
-                            label = { Text("Tiền phòng (VNĐ)") },
+                            label = "Tiền phòng (VNĐ)",
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
-                        OutlinedTextField(
+                        HomieGlassTextField(
                             value = deposit,
                             onValueChange = { deposit = it.filter(Char::isDigit) },
-                            label = { Text("Tiền cọc (VNĐ)") },
+                            label = "Tiền cọc (VNĐ)",
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                     }
                 },
                 confirmButton = {
-                    Button(
+                    HomieGradientButton(
+                        text = "Tạo mới",
                         enabled = chosen != null,
                         onClick = {
                             chosen?.let {
                                 onCreateFromTemplate(it, rent.toLongOrNull() ?: 0L, deposit.toLongOrNull() ?: 0L)
                             }
                         }
-                    ) { Text("Tạo mới") }
+                    )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
@@ -538,43 +595,50 @@ private fun AgreementDialogs(
             var pet by remember(agreement) { mutableStateOf(agreement.petPolicy) }
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Chỉnh sửa điều khoản") },
+                shape = dialogShape,
+                containerColor = tokens.glassSurfaceElevated,
+                title = { Text("Chỉnh sửa điều khoản", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (agreement.status == AgreementStatus.ACTIVE) {
-                            Text(
-                                text = "Bản này đang hiệu lực. Khi lưu sẽ tạo phiên bản v${agreement.version + 1} và yêu cầu thành viên ký lại.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer
+                            ) {
+                                Text(
+                                    text = "Bản này đang hiệu lực. Khi lưu sẽ tạo phiên bản v${agreement.version + 1} và yêu cầu thành viên ký lại.",
+                                    modifier = Modifier.padding(10.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
                         }
-                        OutlinedTextField(
+                        HomieGlassTextField(
                             value = rent,
                             onValueChange = { rent = it.filter(Char::isDigit) },
-                            label = { Text("Tiền phòng (VNĐ)") },
+                            label = "Tiền phòng (VNĐ)",
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
-                        OutlinedTextField(
+                        HomieGlassTextField(
                             value = deposit,
                             onValueChange = { deposit = it.filter(Char::isDigit) },
-                            label = { Text("Tiền cọc (VNĐ)") },
+                            label = "Tiền cọc (VNĐ)",
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
-                        OutlinedTextField(value = utility, onValueChange = { utility = it }, label = { Text("Chia điện nước") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = quiet, onValueChange = { quiet = it }, label = { Text("Giờ yên tĩnh") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = guest, onValueChange = { guest = it }, label = { Text("Khách qua đêm") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = pet, onValueChange = { pet = it }, label = { Text("Thú cưng") }, modifier = Modifier.fillMaxWidth())
+                        HomieGlassTextField(value = utility, onValueChange = { utility = it }, label = "Chia điện nước", singleLine = false)
+                        HomieGlassTextField(value = quiet, onValueChange = { quiet = it }, label = "Giờ yên tĩnh", singleLine = false)
+                        HomieGlassTextField(value = guest, onValueChange = { guest = it }, label = "Khách qua đêm", singleLine = false)
+                        HomieGlassTextField(value = pet, onValueChange = { pet = it }, label = "Thú cưng", singleLine = false)
                     }
                 },
                 confirmButton = {
-                    Button(
+                    HomieGradientButton(
+                        text = "Lưu điều khoản",
                         onClick = {
                             onUpdateTerms(
                                 rent.toLongOrNull() ?: 0L,
@@ -585,7 +649,7 @@ private fun AgreementDialogs(
                                 pet
                             )
                         }
-                    ) { Text("Lưu điều khoản") }
+                    )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
@@ -595,15 +659,27 @@ private fun AgreementDialogs(
             var signatureData by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Ký thoả thuận v${agreement.version}") },
+                shape = dialogShape,
+                containerColor = tokens.glassSurfaceElevated,
+                title = { Text("Ký thoả thuận v${agreement.version}", style = MaterialTheme.typography.titleLarge) },
                 text = {
-                    SignaturePad(onSignatureChanged = { signatureData = it })
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, tokens.glassBorder)
+                    ) {
+                        SignaturePad(
+                            onSignatureChanged = { signatureData = it },
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 },
                 confirmButton = {
-                    Button(
+                    HomieGradientButton(
+                        text = "Xác nhận ký",
                         enabled = signatureData.isNotBlank(),
                         onClick = { onSign(signatureData) }
-                    ) { Text("Xác nhận ký") }
+                    )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
@@ -619,34 +695,36 @@ private fun AgreementDialogs(
 private fun AgreementPreview() {
     val members = FakeDataset.users.take(3)
     HomieTheme {
-        AgreementContent(
-            state = AgreementUiState(
-                isLoading = false,
-                currentUserId = DEMO_USER_ID,
-                household = Household(id = "h1", name = "Phòng 402", memberIds = members.map { it.uid }),
-                members = members,
-                agreements = listOf(
-                    RoommateAgreement(
-                        id = "a1",
-                        householdId = "h1",
-                        version = 1,
-                        monthlyRentVnd = 7_500_000L,
-                        depositVnd = 7_500_000L,
-                        signaturesByUser = mapOf("demo_linh" to "0.1,0.5;0.5,0.2;0.9,0.7"),
-                        status = AgreementStatus.PENDING_SIGNATURES
+        HomieAuroraBackground {
+            AgreementContent(
+                state = AgreementUiState(
+                    isLoading = false,
+                    currentUserId = DEMO_USER_ID,
+                    household = Household(id = "h1", name = "Phòng 402", memberIds = members.map { it.uid }),
+                    members = members,
+                    agreements = listOf(
+                        RoommateAgreement(
+                            id = "a1",
+                            householdId = "h1",
+                            version = 1,
+                            monthlyRentVnd = 7_500_000L,
+                            depositVnd = 7_500_000L,
+                            signaturesByUser = mapOf("demo_linh" to "0.1,0.5;0.5,0.2;0.9,0.7"),
+                            status = AgreementStatus.PENDING_SIGNATURES
+                        )
                     )
-                )
-            ),
-            onBack = {},
-            onSelectAgreement = {},
-            onOpenDialog = {},
-            onDismissDialog = {},
-            onCreateFromTemplate = { _, _, _ -> },
-            onUpdateTerms = { _, _, _, _, _, _ -> },
-            onSign = {},
-            onExportPdf = {},
-            onMessageShown = {},
-            onRetry = {}
-        )
+                ),
+                onBack = {},
+                onSelectAgreement = {},
+                onOpenDialog = {},
+                onDismissDialog = {},
+                onCreateFromTemplate = { _, _, _ -> },
+                onUpdateTerms = { _, _, _, _, _, _ -> },
+                onSign = {},
+                onExportPdf = {},
+                onMessageShown = {},
+                onRetry = {}
+            )
+        }
     }
 }
