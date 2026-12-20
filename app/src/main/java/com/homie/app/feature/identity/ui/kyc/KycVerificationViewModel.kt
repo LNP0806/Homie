@@ -5,22 +5,27 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.session.SessionRepository
+import com.homie.app.core.data.session.SessionState
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.feature.identity.data.IdentityProfileRepository
 import com.homie.app.feature.identity.data.KycVerificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class KycVerificationViewModel @Inject constructor(
     private val kycRepository: KycVerificationRepository,
@@ -28,8 +33,7 @@ class KycVerificationViewModel @Inject constructor(
     private val sessionRepository: SessionRepository
 ) : ViewModel() {
 
-    private val uid: String
-        get() = sessionRepository.currentUserIdOrNull() ?: DEMO_USER_ID
+    private var hydratedKey: String? = null
 
     private val _uiState = MutableStateFlow(KycVerificationUiState())
     val uiState: StateFlow<KycVerificationUiState> = _uiState.asStateFlow()
@@ -40,26 +44,69 @@ class KycVerificationViewModel @Inject constructor(
 
     private fun observeKyc() {
         viewModelScope.launch {
-            combine(
-                profileRepository.observeUser(uid),
-                kycRepository.observeLatestVerification(uid)
-            ) { user, latest ->
-                user to latest
-            }.collect { (user, latest) ->
+            sessionRepository.state.flatMapLatest { session ->
+                when (session) {
+                    SessionState.SignedOut -> {
+                        hydratedKey = null
+                        flowOf(Triple<String?, com.homie.app.core.model.User?, VerificationRequest?>(null, null, null))
+                    }
+                    is SessionState.SignedIn -> combine(
+                        profileRepository.observeUser(session.uid).catch { emit(null) },
+                        kycRepository.observeLatestVerification(session.uid).catch { emit(null) }
+                    ) { user, latest ->
+                        Triple(session.uid, user, latest)
+                    }
+                }
+            }.catch { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        userMessage = err.message ?: "Không tải được trạng thái KYC"
+                    )
+                }
+            }.collect { (uid, user, latest) ->
+                if (uid == null) {
+                    _uiState.update { it.copy(isLoading = false) }
+                    return@collect
+                }
+                val newKey = "$uid:${latest?.id.orEmpty()}"
+                val shouldHydrate = hydratedKey != newKey
+                if (shouldHydrate) {
+                    hydratedKey = newKey
+                }
                 _uiState.update { state ->
+                    val status = latest?.status ?: user?.verificationStatus ?: VerificationStatus.UNVERIFIED
+                    val resolvedSelfie = if (shouldHydrate) {
+                        latest?.selfieImageUrl?.takeIf { it.isNotBlank() }
+                    } else {
+                        state.selfieUri
+                    }
+                    val needsReselfieHint = shouldHydrate &&
+                        !resolvedSelfie.isNullOrBlank() &&
+                        !state.selfieFaceVerified &&
+                        status != VerificationStatus.PENDING &&
+                        status != VerificationStatus.VERIFIED
                     state.copy(
                         isLoading = false,
-                        currentStatus = latest?.status ?: user?.verificationStatus ?: VerificationStatus.UNVERIFIED,
+                        currentStatus = status,
                         trustScore = user?.trustScore ?: 5.0,
                         latestRequest = latest,
-                        studentEmail = state.studentEmail.ifBlank { latest?.studentEmail ?: "" },
-                        idCardNumber = state.idCardNumber.ifBlank { latest?.idCardNumber ?: "" },
-                        extractedFullName = state.extractedFullName.ifBlank {
-                            latest?.extractedFullName ?: user?.displayName.orEmpty()
+                        studentEmail = if (shouldHydrate) latest?.studentEmail.orEmpty() else state.studentEmail,
+                        idCardNumber = if (shouldHydrate) latest?.idCardNumber.orEmpty() else state.idCardNumber,
+                        extractedFullName = if (shouldHydrate) {
+                            latest?.extractedFullName?.ifBlank { user?.displayName.orEmpty() }
+                                ?: user?.displayName.orEmpty()
+                        } else {
+                            state.extractedFullName
                         },
-                        frontIdUri = state.frontIdUri ?: latest?.frontIdImageUrl?.takeIf { it.isNotBlank() },
-                        backIdUri = state.backIdUri ?: latest?.backIdImageUrl?.takeIf { it.isNotBlank() },
-                        selfieUri = state.selfieUri ?: latest?.selfieImageUrl?.takeIf { it.isNotBlank() }
+                        frontIdUri = if (shouldHydrate) latest?.frontIdImageUrl?.takeIf { it.isNotBlank() } else state.frontIdUri,
+                        backIdUri = if (shouldHydrate) latest?.backIdImageUrl?.takeIf { it.isNotBlank() } else state.backIdUri,
+                        selfieUri = resolvedSelfie,
+                        selfieVerificationNote = if (needsReselfieHint) {
+                            "Vui lòng chụp hoặc chọn lại ảnh Selfie để hệ thống xác minh khuôn mặt trước khi gửi lại."
+                        } else {
+                            state.selfieVerificationNote
+                        }
                     )
                 }
             }
@@ -211,9 +258,22 @@ class KycVerificationViewModel @Inject constructor(
     fun submit() {
         val state = _uiState.value
         if (state.isSubmitting) return
+        val uid = sessionRepository.currentUserIdOrNull()
+        if (uid == null) {
+            _uiState.update { it.copy(userMessage = "Vui lòng đăng nhập để gửi hồ sơ xác minh.") }
+            return
+        }
+        if (state.currentStatus == VerificationStatus.PENDING) {
+            _uiState.update { it.copy(userMessage = "Hồ sơ KYC của bạn đang chờ duyệt.") }
+            return
+        }
+        if (state.currentStatus == VerificationStatus.VERIFIED) {
+            _uiState.update { it.copy(userMessage = "Tài khoản của bạn đã được xác minh.") }
+            return
+        }
         val email = state.studentEmail.trim()
-        if (email.isNotBlank() && (!email.contains("@") || (!email.contains(".edu", ignoreCase = true) && !email.contains("student", ignoreCase = true)))) {
-            _uiState.update { it.copy(userMessage = "Email sinh viên cần có đuôi .edu hoặc domain student") }
+        if (email.isNotBlank() && !isValidStudentEmail(email)) {
+            _uiState.update { it.copy(userMessage = "Email sinh viên cần có đuôi .edu hoặc domain student hợp lệ") }
             return
         }
         val front = state.frontIdUri.orEmpty()
@@ -257,4 +317,20 @@ class KycVerificationViewModel @Inject constructor(
     }
 
     fun onMessageShown() = _uiState.update { it.copy(userMessage = null) }
+}
+
+internal fun isValidStudentEmail(raw: String): Boolean {
+    val email = raw.trim()
+    if (email.isBlank() || email.any(Char::isWhitespace)) return false
+    val parts = email.split("@")
+    if (parts.size != 2) return false
+    val local = parts[0]
+    val domain = parts[1].lowercase()
+    if (local.isBlank() || domain.isBlank() || !domain.contains('.')) return false
+    if (domain.startsWith('.') || domain.endsWith('.')) return false
+    val labels = domain.split('.')
+    if (labels.any { it.isBlank() }) return false
+    return domain.endsWith(".edu") ||
+        domain.contains(".edu.") ||
+        labels.any { it == "student" || it == "students" || it == "sv" }
 }

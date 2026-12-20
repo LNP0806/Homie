@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -64,8 +65,8 @@ import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerComposable
-import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
@@ -334,31 +335,36 @@ private fun RealGoogleMapLayer(
             }
 
             state.clusters.forEach { cluster ->
-                MarkerComposable(
-                    keys = arrayOf<Any>(cluster.id, cluster.count, state.selectedListing?.listing?.id ?: ""),
-                    state = MarkerState(position = LatLng(cluster.latitude, cluster.longitude)),
-                    onClick = {
-                        if (cluster.isSingle) {
-                            onSelectListing(cluster.singleItem)
-                        } else {
-                            val nextZoom = (cameraPositionState.position.zoom + 1.8f).coerceAtMost(16f)
-                            onZoomChange(nextZoom)
-                            coroutineScope.launch {
-                                cameraPositionState.animate(
-                                    CameraUpdateFactory.newLatLngZoom(
-                                        LatLng(cluster.latitude, cluster.longitude),
-                                        nextZoom
-                                    )
-                                )
-                            }
-                        }
-                        true
-                    }
-                ) {
-                    MapPriceMarkerChip(
-                        cluster = cluster,
-                        isSelected = cluster.singleItem?.listing?.id == state.selectedListing?.listing?.id
+                key(cluster.id) {
+                    val markerState = rememberUpdatedMarkerState(
+                        position = LatLng(cluster.latitude, cluster.longitude)
                     )
+                    MarkerComposable(
+                        keys = arrayOf<Any>(cluster.id, cluster.count, state.selectedListing?.listing?.id ?: ""),
+                        state = markerState,
+                        onClick = {
+                            if (cluster.isSingle) {
+                                onSelectListing(cluster.singleItem)
+                            } else {
+                                val nextZoom = (cameraPositionState.position.zoom + 1.8f).coerceAtMost(16f)
+                                onZoomChange(nextZoom)
+                                coroutineScope.launch {
+                                    cameraPositionState.animate(
+                                        CameraUpdateFactory.newLatLngZoom(
+                                            LatLng(cluster.latitude, cluster.longitude),
+                                            nextZoom
+                                        )
+                                    )
+                                }
+                            }
+                            true
+                        }
+                    ) {
+                        MapPriceMarkerChip(
+                            cluster = cluster,
+                            isSelected = cluster.singleItem?.listing?.id == state.selectedListing?.listing?.id
+                        )
+                    }
                 }
             }
         }
@@ -516,7 +522,7 @@ private fun InteractiveFallbackMapLayer(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
             ) {
                 Text(
-                    text = "Bản đồ tương tác chế độ demo (thêm MAPS_API_KEY để bật Google Maps nền)",
+                    text = "Bản đồ khu vực TP.HCM • Chạm mốc giá để xem chi tiết",
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -536,8 +542,9 @@ private fun MapPriceMarkerChip(
     isSelected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val label = if (cluster.isSingle) {
-        ListingFormatters.formatMarkerPrice(cluster.singleItem!!.listing.pricePerMonthVnd)
+    val single = cluster.singleItem
+    val label = if (cluster.isSingle && single != null) {
+        ListingFormatters.formatMarkerPrice(single.listing.pricePerMonthVnd)
     } else {
         "${cluster.count} tin"
     }

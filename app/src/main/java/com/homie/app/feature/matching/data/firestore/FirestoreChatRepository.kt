@@ -89,6 +89,7 @@ class FirestoreChatRepository(
         cloudCall {
             val ref = messagesOf(conversationId).document(messageId)
             val message = ref.get().await().toChatMessage() ?: fail("Không tìm thấy tin nhắn")
+            if (message.type == "call") fail("Không thể thu hồi nhật ký cuộc gọi")
             if (message.senderId != userId) fail("Chỉ thu hồi được tin nhắn của bạn")
             ref.update(mapOf("isRecalled" to true, "content" to "")).awaitAck()
         }

@@ -25,6 +25,8 @@ data class KycVerificationUiState(
     val canSubmit: Boolean
         get() = !isSubmitting &&
             !isProcessingImage &&
+            currentStatus != VerificationStatus.PENDING &&
+            currentStatus != VerificationStatus.VERIFIED &&
             idCardNumber.length in 9..12 &&
             extractedFullName.isNotBlank() &&
             !frontIdUri.isNullOrBlank() &&

@@ -106,7 +106,7 @@ private const val WHERE_IN_LIMIT = 10
 
 /** Users by id; ids without a document are absent from the map. */
 internal suspend fun FirebaseFirestore.loadUsers(ids: Collection<String>): Map<String, User> =
-    ids.distinct().chunked(WHERE_IN_LIMIT).flatMap { chunk ->
+    ids.filter { it.isNotBlank() }.distinct().chunked(WHERE_IN_LIMIT).flatMap { chunk ->
         collection(FirestoreCollections.USERS)
             .whereIn(FieldPath.documentId(), chunk)
             .get().await()

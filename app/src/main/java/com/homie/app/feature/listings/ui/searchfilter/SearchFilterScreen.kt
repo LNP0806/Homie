@@ -1,5 +1,6 @@
 package com.homie.app.feature.listings.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -227,11 +229,13 @@ internal fun SearchFilterContent(
                                             onClick = { onApplySavedFilter(filter) },
                                             label = { Text(filter.name) },
                                             trailingIcon = {
-                                                IconButton(
-                                                    onClick = { onDeleteSavedFilter(filter.id) }
-                                                ) {
-                                                    Icon(Icons.Default.Close, contentDescription = "Xóa bộ lọc")
-                                                }
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Xóa bộ lọc",
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clickable { onDeleteSavedFilter(filter.id) }
+                                                )
                                             }
                                         )
                                     }
@@ -241,14 +245,21 @@ internal fun SearchFilterContent(
                     }
 
                     item(key = "price_slider") {
+                        val maxPriceLabel = if (c.maxPriceVnd >= ListingFilterCriteria.DEFAULT_MAX_PRICE_VND) {
+                            "${ListingFormatters.formatVndCompact(ListingFilterCriteria.DEFAULT_MAX_PRICE_VND)}+"
+                        } else {
+                            ListingFormatters.formatVndCompact(c.maxPriceVnd)
+                        }
+                        val sliderMin = (c.minPriceVnd / 1_000_000f).coerceIn(0f, 15f)
+                        val sliderMax = (c.maxPriceVnd / 1_000_000f).coerceIn(sliderMin, 15f)
                         Column {
                             Text(
-                                text = "Khoảng giá: ${ListingFormatters.formatVndCompact(c.minPriceVnd)} – ${ListingFormatters.formatVndCompact(c.maxPriceVnd)}",
+                                text = "Khoảng giá: ${ListingFormatters.formatVndCompact(c.minPriceVnd)} – $maxPriceLabel",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             RangeSlider(
-                                value = (c.minPriceVnd / 1_000_000f)..(c.maxPriceVnd / 1_000_000f),
+                                value = sliderMin..sliderMax,
                                 onValueChange = { range ->
                                     val minVnd = (range.start * 2).roundToInt() * 500_000L
                                     val maxVnd = (range.endInclusive * 2).roundToInt() * 500_000L
@@ -266,7 +277,7 @@ internal fun SearchFilterContent(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -275,7 +286,8 @@ internal fun SearchFilterContent(
                                     } else {
                                         "Lọc theo bán kính quanh trường/khu vực"
                                     },
-                                    style = MaterialTheme.typography.labelLarge
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 FilterChip(
                                     selected = c.radiusKm != null,
@@ -440,8 +452,9 @@ internal fun SearchFilterContent(
             },
             confirmButton = {
                 Button(
+                    enabled = filterName.isNotBlank(),
                     onClick = {
-                        onSaveFilter(filterName)
+                        onSaveFilter(filterName.trim())
                         showSaveDialog = false
                     }
                 ) { Text("Lưu") }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
@@ -291,7 +292,13 @@ internal fun KycVerificationContent(
                     Spacer(modifier = Modifier.size(8.dp))
                     Text("Đang tải ảnh & gửi hồ sơ...")
                 } else {
-                    Text("Gửi hồ sơ xác minh (eKYC)")
+                    Text(
+                        when (state.currentStatus) {
+                            VerificationStatus.PENDING -> "Đang chờ Admin duyệt hồ sơ KYC"
+                            VerificationStatus.VERIFIED -> "Tài khoản đã được xác minh KYC"
+                            else -> "Gửi hồ sơ xác minh (eKYC)"
+                        }
+                    )
                 }
             }
         }

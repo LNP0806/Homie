@@ -70,14 +70,23 @@ fun HomieRobot(mood: RobotMood, size: Dp, modifier: Modifier = Modifier) {
             1f, 1f,
             infiniteRepeatable(keyframes { durationMillis = 4000; 1f at 3800; 0.1f at 3900; 1f at 4000 }), label = "blink"
         ).value
-        scan = infinite.animateFloat(
-            -1f, 1f,
-            infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "scan"
-        ).value
-        pulse = infinite.animateFloat(
-            0.4f, 1f,
-            infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "pulse"
-        ).value
+        if (mood == RobotMood.WORKING) {
+            scan = infinite.animateFloat(
+                -1f, 1f,
+                infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "scan"
+            ).value
+            pulse = infinite.animateFloat(
+                0.4f, 1f,
+                infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "pulse"
+            ).value
+        }
+    }
+    val errorPaint = remember(arm) {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = arm.toArgb()
+            isFakeBoldText = true
+        }
     }
     val bounce = remember { Animatable(0f) }
     val tilt = remember { Animatable(0f) }
@@ -105,7 +114,7 @@ fun HomieRobot(mood: RobotMood, size: Dp, modifier: Modifier = Modifier) {
         val lift = if (mood == RobotMood.WORKING) 0f else -2.5f * bob
         translate(top = (lift + (if (off) 0f else bounce.value)) * unit) {
             rotate(if (off) 0f else tilt.value, pivot = Offset(50f * unit, 85f * unit)) {
-                drawRobot(unit, mood, body, roof, face, light, arm, blink, scan, pulse, wave.value)
+                drawRobot(unit, mood, body, roof, face, light, arm, blink, scan, pulse, wave.value, errorPaint)
             }
         }
     }
@@ -124,7 +133,7 @@ private fun housePath(u: Float): Path = Path().apply {
 
 private fun DrawScope.drawRobot(
     u: Float, mood: RobotMood, body: Color, roof: Color, face: Color, light: Color, arm: Color,
-    blink: Float, scan: Float, pulse: Float, waveDeg: Float
+    blink: Float, scan: Float, pulse: Float, waveDeg: Float, errorPaint: android.graphics.Paint
 ) {
     val house = housePath(u)
     // soft shadow on the robot's own shape: three growing, fading copies pushed down
@@ -168,11 +177,7 @@ private fun DrawScope.drawRobot(
         drawLine(arm, Offset(79f * u, 62f * u), Offset(95f * u, 72f * u), strokeWidth = 5f * u, cap = StrokeCap.Round)
     }
     if (mood == RobotMood.ERROR) {
-        drawContext.canvas.nativeCanvas.drawText(
-            "?", 76f * u, 18f * u,
-            android.graphics.Paint().apply {
-                isAntiAlias = true; color = arm.toArgb(); textSize = 22f * u; isFakeBoldText = true
-            }
-        )
+        errorPaint.textSize = 22f * u
+        drawContext.canvas.nativeCanvas.drawText("?", 76f * u, 18f * u, errorPaint)
     }
 }

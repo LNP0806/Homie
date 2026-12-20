@@ -38,12 +38,14 @@ object GeoUtils {
     private const val CITY_AVG_SPEED_KMH = 24.0
 
     fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        if (!lat1.isFinite() || !lng1.isFinite() || !lat2.isFinite() || !lng2.isFinite()) return 0.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLng = Math.toRadians(lng2 - lng1)
-        val a = sin(dLat / 2) * sin(dLat / 2) +
+        val rawA = sin(dLat / 2) * sin(dLat / 2) +
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLng / 2) * sin(dLng / 2)
-        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+        val a = rawA.coerceIn(0.0, 1.0)
+        val c = 2 * atan2(sqrt(a), sqrt(1.0 - a))
         return ((EARTH_RADIUS_KM * c) * 10.0).roundToInt() / 10.0
     }
 
@@ -76,7 +78,6 @@ object GeoUtils {
 
         val remaining = items.toMutableList()
         val clusters = mutableListOf<ListingCluster>()
-        var clusterIndex = 0
         while (remaining.isNotEmpty()) {
             val seed = remaining.removeAt(0)
             val grouped = mutableListOf(seed)
@@ -96,8 +97,13 @@ object GeoUtils {
             }
             val avgLat = grouped.map { it.listing.latitude }.average()
             val avgLng = grouped.map { it.listing.longitude }.average()
+            val stableId = if (grouped.size == 1) {
+                seed.listing.id
+            } else {
+                "cluster_" + grouped.map { it.listing.id }.sorted().joinToString("_")
+            }
             clusters += ListingCluster(
-                id = if (grouped.size == 1) seed.listing.id else "cluster_${clusterIndex++}",
+                id = stableId,
                 latitude = avgLat,
                 longitude = avgLng,
                 items = grouped

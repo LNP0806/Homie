@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homie.app.core.model.ListingStatus
 import com.homie.app.core.model.ListingType
@@ -57,7 +58,13 @@ internal fun ListingsScaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(text = title) },
+                title = {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -115,7 +122,7 @@ internal fun ListingTypeBadge(type: String, modifier: Modifier = Modifier) {
             color = if (isHasRoom) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.colorScheme.onTertiaryContainer
             }
         )
     }

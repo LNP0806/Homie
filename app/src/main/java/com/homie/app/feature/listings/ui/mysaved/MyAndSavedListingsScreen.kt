@@ -1,34 +1,38 @@
 package com.homie.app.feature.listings.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -287,7 +291,6 @@ private fun MyListingsTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MyListingManagementCard(
     item: ListingWithMeta,
@@ -300,6 +303,7 @@ private fun MyListingManagementCard(
     onDelete: () -> Unit
 ) {
     val listing = item.listing
+    var menuExpanded by remember { mutableStateOf(false) }
     Card(
         onClick = onOpen,
         shape = RoundedCornerShape(16.dp)
@@ -349,36 +353,75 @@ private fun MyListingManagementCard(
                 )
             }
 
-            FlowRow(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(onClick = onEdit) {
+                OutlinedButton(
+                    onClick = onEdit,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(Icons.Default.Edit, contentDescription = null)
-                    Text(" Sửa")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Sửa", maxLines = 1)
                 }
                 if (listing.status == ListingStatus.ACTIVE) {
-                    OutlinedButton(onClick = onRenew) {
+                    OutlinedButton(
+                        onClick = onRenew,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
-                        Text(" Gia hạn")
-                    }
-                    OutlinedButton(onClick = onHide) {
-                        Icon(Icons.Default.VisibilityOff, contentDescription = null)
-                        Text(" Ẩn")
-                    }
-                    OutlinedButton(onClick = onMarkMatched) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null)
-                        Text(" Đã tìm được")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Gia hạn", maxLines = 1)
                     }
                 } else {
-                    OutlinedButton(onClick = onActivate) {
+                    OutlinedButton(
+                        onClick = onActivate,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(Icons.Default.Visibility, contentDescription = null)
-                        Text(" Đăng lại")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Đăng lại", maxLines = 1)
                     }
                 }
-                TextButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Text(" Xóa", color = MaterialTheme.colorScheme.error)
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Tùy chọn tin đăng")
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        if (listing.status == ListingStatus.ACTIVE) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
+                                text = { Text("Ẩn tin") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onHide()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+                                text = { Text("Đánh dấu đã tìm được") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMarkMatched()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            },
+                            text = { Text("Xóa tin đăng", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -424,15 +467,10 @@ private fun SavedListingsTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row {
-                            TextButton(onClick = { onEditNote(item.listing.id, item.savedNote) }) {
-                                Icon(Icons.Default.EditNote, contentDescription = null)
-                                Text(" Ghi chú")
-                            }
-                            TextButton(onClick = { onRemoveSaved(item.listing.id) }) {
-                                Icon(Icons.Default.BookmarkRemove, contentDescription = null)
-                                Text(" Bỏ lưu")
-                            }
+                        TextButton(onClick = { onEditNote(item.listing.id, item.savedNote) }) {
+                            Icon(Icons.Default.EditNote, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ghi chú")
                         }
                     }
                 }

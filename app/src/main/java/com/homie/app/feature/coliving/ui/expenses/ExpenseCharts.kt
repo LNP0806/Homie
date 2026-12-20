@@ -86,22 +86,25 @@ internal fun ExpenseChartsCard(
                     val count = monthlyTotals.size
                     val slotWidth = size.width / count
                     val barWidth = (slotWidth * 0.44f).coerceAtMost(44.dp.toPx())
+                    val corner = CornerRadius(5.dp.toPx(), 5.dp.toPx())
                     monthlyTotals.forEachIndexed { idx, item ->
-                        val ratio = item.totalVnd.toFloat() / maxVal.toFloat()
-                        val barHeight = (size.height * ratio).coerceAtLeast(6.dp.toPx())
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(
                             color = trackColor,
                             topLeft = Offset(left, 0f),
                             size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(10f, 10f)
+                            cornerRadius = corner
                         )
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset(left, size.height - barHeight),
-                            size = Size(barWidth, barHeight),
-                            cornerRadius = CornerRadius(10f, 10f)
-                        )
+                        if (item.totalVnd > 0L) {
+                            val ratio = (item.totalVnd.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                            val barHeight = (size.height * ratio).coerceAtLeast(6.dp.toPx())
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(left, size.height - barHeight),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = corner
+                            )
+                        }
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {

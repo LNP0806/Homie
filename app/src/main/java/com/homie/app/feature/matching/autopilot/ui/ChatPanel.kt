@@ -206,7 +206,7 @@ private fun ChatPanel(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
-            .fillMaxHeight(0.5f),
+            .heightIn(min = 240.dp, max = 380.dp),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,

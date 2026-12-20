@@ -33,15 +33,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.foundation.layout.Row
 import com.homie.app.feature.matching.call.CallOutcome
 import com.homie.app.feature.matching.call.CallType
 import com.homie.app.feature.matching.call.callLogText
 import com.homie.app.core.ui.components.EmptyState
+import com.homie.app.core.ui.components.EmptyStateAction
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
@@ -91,7 +92,8 @@ fun ChatScreen(
             callViewModel.onMessageShown()
         },
         onBack = onBack,
-        onOpenAppointments = { onNavigate(HomieRoutes.APPOINTMENTS) }
+        onOpenAppointments = { onNavigate(HomieRoutes.APPOINTMENTS) },
+        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) }
     )
 }
 
@@ -106,7 +108,8 @@ fun ChatContent(
     onBack: () -> Unit,
     onOpenAppointments: () -> Unit,
     showCallButtons: Boolean = false,
-    onCall: (video: Boolean) -> Unit = {}
+    onCall: (video: Boolean) -> Unit = {},
+    onOpenProfile: (String) -> Unit = {}
 ) {
     MatchingScaffold(
         title = state.title.ifBlank { "Trò chuyện" },
@@ -130,8 +133,14 @@ fun ChatContent(
         }
     ) { padding ->
         val error = state.errorMessage
+        val unmatchedId = state.unmatchedUserId
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
+            unmatchedId != null -> EmptyState(
+                message = "Bạn cần ghép đôi trước khi nhắn tin với người này.",
+                action = EmptyStateAction("Xem hồ sơ & Ghép đôi") { onOpenProfile(unmatchedId) },
+                modifier = Modifier.padding(padding)
+            )
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
             else -> Column(
                 modifier = Modifier
@@ -198,7 +207,7 @@ private fun CallLogRow(message: ChatMessage) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     when {
-                        missed -> Icons.Default.CallMissed
+                        missed -> Icons.AutoMirrored.Filled.CallMissed
                         callType == CallType.VIDEO -> Icons.Default.Videocam
                         else -> Icons.Default.Call
                     },
@@ -217,32 +226,39 @@ private fun CallLogRow(message: ChatMessage) {
 private fun MessageBubble(message: ChatMessage, isMine: Boolean, canRecall: Boolean, onRecall: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Surface(
-            shape = bubbleShape(isMine),
-            color = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .widthIn(max = 280.dp)
-                .combinedClickable(onClick = {}, onLongClick = { if (canRecall) menuOpen = true })
-        ) {
-            if (message.isRecalled) {
-                Text(
-                    RECALLED_MESSAGE_TEXT,
-                    modifier = Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic
-                )
+        Box {
+            val interactionModifier = if (canRecall) {
+                Modifier.combinedClickable(onClick = {}, onLongClick = { menuOpen = true })
             } else {
-                Text(message.content, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                Modifier
             }
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text("Thu hồi") },
-                onClick = {
-                    menuOpen = false
-                    onRecall()
+            Surface(
+                shape = bubbleShape(isMine),
+                color = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .widthIn(max = 280.dp)
+                    .then(interactionModifier)
+            ) {
+                if (message.isRecalled) {
+                    Text(
+                        RECALLED_MESSAGE_TEXT,
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = FontStyle.Italic
+                    )
+                } else {
+                    Text(message.content, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-            )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Thu hồi") },
+                    onClick = {
+                        menuOpen = false
+                        onRecall()
+                    }
+                )
+            }
         }
     }
 }

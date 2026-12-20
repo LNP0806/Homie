@@ -42,8 +42,8 @@ class ListingDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val listingId: String = savedStateHandle.get<String>("listingId")
-        ?.takeIf { it.isNotBlank() }
-        ?: "demo_listing"
+        ?.trim()
+        .orEmpty()
 
     private val userMessage = MutableStateFlow<String?>(null)
     private val reloadTrigger = MutableStateFlow(0)
@@ -52,98 +52,109 @@ class ListingDetailViewModel @Inject constructor(
     val uiState: StateFlow<ListingDetailUiState> =
         combine(session.userIdFlow(), reloadTrigger) { uid, _ -> uid }
             .flatMapLatest { uid ->
-                val savedFlow = if (uid == null) flowOf(emptyList()) else savedListingRepository.observeSavedListings(uid)
-                combine(
-                    listingRepository.observeListing(listingId),
-                    listingRepository.observeActiveListings(),
-                    userDirectoryRepository.observeUsers(),
-                    userDirectoryRepository.observeLifestyleProfiles(),
-                    savedFlow,
-                    userMessage
-                ) { array ->
-                    val target = array[0] as? com.homie.app.core.model.Listing
-                    @Suppress("UNCHECKED_CAST")
-                    val allActive = array[1] as List<com.homie.app.core.model.Listing>
-                    @Suppress("UNCHECKED_CAST")
-                    val users = array[2] as Map<String, com.homie.app.core.model.User>
-                    @Suppress("UNCHECKED_CAST")
-                    val profiles = array[3] as Map<String, com.homie.app.core.model.LifestyleProfile>
-                    @Suppress("UNCHECKED_CAST")
-                    val saved = array[4] as List<com.homie.app.feature.listings.model.SavedListing>
-                    val msg = array[5] as String?
-
-                    if (target == null) {
+                when {
+                    listingId.isBlank() -> flowOf(
                         ListingDetailUiState(
                             isLoading = false,
-                            errorMessage = "Không tìm thấy tin đăng ($listingId)"
-                        )
-                    } else {
-                        recordViewIfNeeded(uid)
-                        val myUser = uid?.let { users[it] }
-                        val anchor = ListingCatalog.anchorForSchoolOrDefault(myUser?.schoolOrCompany.orEmpty())
-                        val enrichedTarget = ListingMetaEnricher.enrichList(
-                            listings = listOf(target),
-                            currentUserId = uid,
-                            usersById = users,
-                            profilesById = profiles,
-                            savedListings = saved,
-                            anchorLat = anchor.latitude,
-                            anchorLng = anchor.longitude
-                        ).first()
-
-                        val similarCandidates = allActive
-                            .filter {
-                                it.id != target.id &&
-                                    it.status == ListingStatus.ACTIVE &&
-                                    it.type == target.type
-                            }
-                            .sortedBy {
-                                kotlin.math.abs(it.pricePerMonthVnd - target.pricePerMonthVnd) +
-                                    if (it.district == target.district) 0L else 1_500_000L
-                            }
-                            .take(4)
-
-                        val similarEnriched = ListingMetaEnricher.enrichList(
-                            listings = similarCandidates,
-                            currentUserId = uid,
-                            usersById = users,
-                            profilesById = profiles,
-                            savedListings = saved,
-                            anchorLat = anchor.latitude,
-                            anchorLng = anchor.longitude
-                        )
-
-                        val perPerson = target.pricePerMonthVnd / target.maxOccupants.coerceAtLeast(1)
-
-                        ListingDetailUiState(
-                            isLoading = false,
-                            item = enrichedTarget,
-                            similarListings = similarEnriched,
-                            anchorName = anchor.name,
-                            estimatedMonthlyPerPersonVnd = perPerson,
-                            userMessage = msg,
-                            currentUserId = uid
-                        )
-                    }
-                }.catch { err ->
-                    emit(
-                        ListingDetailUiState(
-                            isLoading = false,
-                            errorMessage = err.message ?: "Không tải được chi tiết tin"
+                            errorMessage = "Thiếu mã tin đăng"
                         )
                     )
+                    uid == null -> flowOf(
+                        ListingDetailUiState(
+                            isLoading = false,
+                            errorMessage = NOT_SIGNED_IN_MESSAGE
+                        )
+                    )
+                    else -> combine(
+                        listingRepository.observeListing(listingId),
+                        listingRepository.observeActiveListings(),
+                        userDirectoryRepository.observeUsers(),
+                        userDirectoryRepository.observeLifestyleProfiles(),
+                        savedListingRepository.observeSavedListings(uid),
+                        userMessage
+                    ) { array ->
+                        val target = array[0] as? com.homie.app.core.model.Listing
+                        @Suppress("UNCHECKED_CAST")
+                        val allActive = array[1] as List<com.homie.app.core.model.Listing>
+                        @Suppress("UNCHECKED_CAST")
+                        val users = array[2] as Map<String, com.homie.app.core.model.User>
+                        @Suppress("UNCHECKED_CAST")
+                        val profiles = array[3] as Map<String, com.homie.app.core.model.LifestyleProfile>
+                        @Suppress("UNCHECKED_CAST")
+                        val saved = array[4] as List<com.homie.app.feature.listings.model.SavedListing>
+                        val msg = array[5] as String?
+
+                        if (target == null) {
+                            ListingDetailUiState(
+                                isLoading = false,
+                                errorMessage = "Không tìm thấy tin đăng ($listingId)"
+                            )
+                        } else {
+                            recordViewIfNeeded(uid)
+                            val myUser = users[uid]
+                            val anchor = ListingCatalog.anchorForSchoolOrDefault(myUser?.schoolOrCompany.orEmpty())
+                            val enrichedTarget = ListingMetaEnricher.enrichList(
+                                listings = listOf(target),
+                                currentUserId = uid,
+                                usersById = users,
+                                profilesById = profiles,
+                                savedListings = saved,
+                                anchorLat = anchor.latitude,
+                                anchorLng = anchor.longitude
+                            ).first()
+
+                            val similarCandidates = allActive
+                                .filter {
+                                    it.id != target.id &&
+                                        it.status == ListingStatus.ACTIVE &&
+                                        it.type == target.type
+                                }
+                                .sortedBy {
+                                    kotlin.math.abs(it.pricePerMonthVnd - target.pricePerMonthVnd) +
+                                        if (it.district == target.district) 0L else 1_500_000L
+                                }
+                                .take(4)
+
+                            val similarEnriched = ListingMetaEnricher.enrichList(
+                                listings = similarCandidates,
+                                currentUserId = uid,
+                                usersById = users,
+                                profilesById = profiles,
+                                savedListings = saved,
+                                anchorLat = anchor.latitude,
+                                anchorLng = anchor.longitude
+                            )
+
+                            val perPerson = target.pricePerMonthVnd / target.maxOccupants.coerceAtLeast(1)
+
+                            ListingDetailUiState(
+                                isLoading = false,
+                                item = enrichedTarget,
+                                similarListings = similarEnriched,
+                                anchorName = anchor.name,
+                                estimatedMonthlyPerPersonVnd = perPerson,
+                                userMessage = msg,
+                                currentUserId = uid
+                            )
+                        }
+                    }.catch { err ->
+                        emit(
+                            ListingDetailUiState(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Không tải được chi tiết tin"
+                            )
+                        )
+                    }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListingDetailUiState())
 
-    private fun recordViewIfNeeded(uid: String?) {
-        if (viewRecorded) return
+    private fun recordViewIfNeeded(uid: String) {
+        if (viewRecorded || listingId.isBlank()) return
         viewRecorded = true
         viewModelScope.launch {
             listingRepository.incrementViewCount(listingId)
-            if (uid != null) {
-                reportHistoryRepository.recordView(uid, listingId)
-            }
+            reportHistoryRepository.recordView(uid, listingId)
         }
     }
 

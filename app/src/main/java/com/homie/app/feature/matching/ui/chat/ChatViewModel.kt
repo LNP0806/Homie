@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.domain.AppResult
 import com.homie.app.feature.matching.data.ChatRepository
+import com.homie.app.feature.matching.data.firestore.friendlyMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,7 +50,11 @@ class ChatViewModel @Inject constructor(
         return id
     }
 
-    private data class Local(val input: String = "", val userMessage: String? = null)
+    private data class Local(
+        val input: String = "",
+        val isSending: Boolean = false,
+        val userMessage: String? = null
+    )
 
     private val local = MutableStateFlow(Local())
     private val reload = MutableStateFlow(0)
@@ -62,25 +67,45 @@ class ChatViewModel @Inject constructor(
                 } else {
                     flow {
                         val id = resolveConversationId(uid)
-                        emitAll(combine(
-                            repository.conversation(id, uid),
-                            repository.messages(id),
-                            local
-                        ) { info, messages, l ->
-                        if (info == null) {
-                            ChatUiState(isLoading = false, errorMessage = "Không tìm thấy cuộc trò chuyện")
-                        } else {
+                        // Gate messages(id) on the conversation existing, otherwise Firestore rules
+                        // reject the subcollection listener with PERMISSION_DENIED for unmatched pairs.
+                        emitAll(
+                            repository.conversation(id, uid).flatMapLatest { info ->
+                                if (info == null) {
+                                    if (!otherUserId.isNullOrBlank()) {
+                                        flowOf(
+                                            ChatUiState(
+                                                isLoading = false,
+                                                unmatchedUserId = otherUserId,
+                                                errorMessage = "Bạn cần ghép đôi trước khi nhắn tin với người này"
+                                            )
+                                        )
+                                    } else {
+                                        flowOf(ChatUiState(isLoading = false, errorMessage = "Không tìm thấy cuộc trò chuyện"))
+                                    }
+                                } else {
+                                    combine(repository.messages(id), local) { messages, l ->
+                                        ChatUiState(
+                                            isLoading = false,
+                                            title = info.otherUser?.displayName ?: info.conversation.title.ifBlank { "Trò chuyện" },
+                                            currentUserId = uid,
+                                            messages = messages,
+                                            input = l.input,
+                                            isSending = l.isSending,
+                                            userMessage = l.userMessage
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }.catch { err ->
+                        emit(
                             ChatUiState(
                                 isLoading = false,
-                                title = info.otherUser?.displayName ?: info.conversation.title.ifBlank { "Trò chuyện" },
-                                currentUserId = uid,
-                                messages = messages,
-                                input = l.input,
-                                userMessage = l.userMessage
+                                errorMessage = friendlyMessage(err) ?: err.message ?: "Không tải được dữ liệu"
                             )
-                        }
-                        })
-                    }.catch { emit(ChatUiState(isLoading = false, errorMessage = it.message ?: "Không tải được dữ liệu")) }
+                        )
+                    }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
@@ -89,20 +114,27 @@ class ChatViewModel @Inject constructor(
 
     fun send() {
         val uid = session.currentUserIdOrNull() ?: return
-        val text = local.value.input
-        if (text.isBlank()) return
+        val current = local.value
+        val text = current.input
+        if (text.isBlank() || current.isSending) return
         viewModelScope.launch {
+            local.update { it.copy(isSending = true) }
             val result = try {
                 repository.send(resolveConversationId(uid), uid, text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppResult.Error(e.message ?: "Không gửi được tin nhắn")
+                AppResult.Error(friendlyMessage(e) ?: e.message ?: "Không gửi được tin nhắn")
             }
             when (result) {
-                is AppResult.Success -> local.update { it.copy(input = "") }
-                is AppResult.Error -> local.update { it.copy(userMessage = result.message) }
-                AppResult.Loading -> Unit
+                is AppResult.Success -> local.update {
+                    it.copy(
+                        isSending = false,
+                        input = if (it.input == text) "" else it.input
+                    )
+                }
+                is AppResult.Error -> local.update { it.copy(isSending = false, userMessage = result.message) }
+                AppResult.Loading -> local.update { it.copy(isSending = false) }
             }
         }
     }
@@ -115,7 +147,7 @@ class ChatViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppResult.Error(e.message ?: "Không thu hồi được tin nhắn")
+                AppResult.Error(friendlyMessage(e) ?: e.message ?: "Không thu hồi được tin nhắn")
             }
             if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
         }

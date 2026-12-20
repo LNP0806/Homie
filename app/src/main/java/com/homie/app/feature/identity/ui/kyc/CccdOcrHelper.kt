@@ -11,6 +11,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.text.Normalizer
 
 data class CccdOcrResult(
     val idCardNumber: String?,
@@ -22,14 +23,22 @@ data class CccdOcrResult(
 
 object CccdOcrHelper {
 
-    private val id12Regex = Regex("""\b\d{12}\b""")
-    private val id9Regex = Regex("""\b\d{9}\b""")
+    private val id12Regex = Regex("""(?<!\d)\d{12}(?!\d)""")
+    private val spacedId12Regex = Regex("""(?<!\d)(?:\d[\s-]?){11}\d(?!\d)""")
+    private val id9Regex = Regex("""(?<!\d)\d{9}(?!\d)""")
     private val dobRegex = Regex("""\b\d{2}/\d{2}/\d{4}\b""")
+    private val diacriticsRegex = Regex("""\p{InCombiningDiacriticalMarks}+""")
 
-    private val idKeywords = listOf(
-        "CAN CUOC", "CĂN CƯỚC", "CONG HOA", "CỘNG HÒA",
-        "VIET NAM", "VIỆT NAM", "HO VA TEN", "HỌ VÀ TÊN",
-        "FULL NAME", "CITIZEN IDENTITY", "NO.", "SỐ"
+    private val idKeywordsNormalized = listOf(
+        "CAN CUOC", "CONG HOA", "VIET NAM", "HO VA TEN",
+        "FULL NAME", "CITIZEN IDENTITY", "NO.", "SO:", "CHUNG MINH"
+    )
+
+    private val headerExclusionsNormalized = listOf(
+        "CONG HOA", "XA HOI", "CHU NGHIA", "VIET NAM",
+        "DOC LAP", "TU DO", "HANH PHUC", "CAN CUOC", "CONG DAN",
+        "SOCIALIST", "REPUBLIC", "CITIZEN", "IDENTITY", "CARD",
+        "INDEPENDENCE", "FREEDOM", "HAPPINESS", "CHUNG MINH", "NHAN DAN"
     )
 
     suspend fun saveBitmapToKycCache(context: Context, bitmap: Bitmap, prefix: String): Uri =
@@ -54,32 +63,40 @@ object CccdOcrHelper {
 
     private suspend fun recognize(image: InputImage): CccdOcrResult {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val visionText = recognizer.process(image).await()
-        val raw = visionText.text
-        val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val raw = try {
+            recognizer.process(image).await().text
+        } finally {
+            recognizer.close()
+        }
+        return parseCccdText(raw)
+    }
 
-        val idNumber = id12Regex.find(raw)?.value ?: id9Regex.find(raw)?.value
+    internal fun parseCccdText(raw: String): CccdOcrResult {
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val normalizedRaw = normalizeForMatch(raw)
+
+        val idNumber = id12Regex.find(raw)?.value
+            ?: spacedId12Regex.find(raw)?.value?.filter(Char::isDigit)?.takeIf { it.length == 12 }
+            ?: id9Regex.find(raw)?.value
         val dob = dobRegex.find(raw)?.value
-        val keywordHits = idKeywords.count { raw.contains(it, ignoreCase = true) }
+        val keywordHits = idKeywordsNormalized.count { normalizedRaw.contains(it) }
         val looksLikeId = keywordHits >= 1 || idNumber != null
 
         val nameAfterLabel = lines.windowed(2, 1, partialWindows = false)
-            .firstOrNull { (first, _) ->
-                first.contains("Họ và tên", ignoreCase = true) ||
-                    first.contains("Ho va ten", ignoreCase = true) ||
-                    first.contains("Full name", ignoreCase = true)
+            .firstOrNull { (first, second) ->
+                val normFirst = normalizeForMatch(first)
+                val isLabel = normFirst.contains("HO VA TEN") || normFirst.contains("FULL NAME")
+                isLabel && second.none(Char::isDigit) && !isHeaderLine(second)
             }
             ?.get(1)
 
         val fallbackUpperName = lines.firstOrNull { line ->
-            line.length in 6..40 &&
-                line.none { it.isDigit() } &&
-                line.split(" ").size >= 2 &&
+            val words = line.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            line.length in 6..45 &&
+                line.none(Char::isDigit) &&
+                words.size >= 2 &&
                 line == line.uppercase() &&
-                !line.contains("CONG HOA", ignoreCase = true) &&
-                !line.contains("CAN CUOC", ignoreCase = true) &&
-                !line.contains("SOCIALIST", ignoreCase = true) &&
-                !line.contains("VIET NAM", ignoreCase = true)
+                !isHeaderLine(line)
         }
 
         return CccdOcrResult(
@@ -89,5 +106,16 @@ object CccdOcrHelper {
             looksLikeIdCard = looksLikeId,
             rawText = raw
         )
+    }
+
+    private fun isHeaderLine(line: String): Boolean {
+        val normalized = normalizeForMatch(line)
+        return headerExclusionsNormalized.any { normalized.contains(it) }
+    }
+
+    internal fun normalizeForMatch(input: String): String {
+        val replaced = input.replace('Đ', 'D').replace('đ', 'd')
+        val decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD)
+        return diacriticsRegex.replace(decomposed, "").uppercase()
     }
 }

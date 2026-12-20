@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -87,7 +89,7 @@ internal fun AdminDashboardContent(
     onRetry: () -> Unit
 ) {
     AdminScaffold(
-        title = "Admin Dashboard",
+        title = "Tổng quan quản trị",
         onBack = onBack,
         userMessage = state.userMessage,
         onMessageShown = onMessageShown
@@ -110,7 +112,10 @@ internal fun AdminDashboardContent(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             TimeRangeFilter.entries.forEach { range ->
                                 FilterChip(
                                     selected = state.selectedRange == range,
@@ -393,7 +398,13 @@ private fun TrendChartCard(
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (points.isNotEmpty()) {
+            if (points.isEmpty()) {
+                Text(
+                    text = "Chưa có dữ liệu hoạt động.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
                 val maxVal = points.maxOf { it.count }.coerceAtLeast(1)
                 // Numeric value labels above each bar
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -415,22 +426,25 @@ private fun TrendChartCard(
                 ) {
                     val slotWidth = size.width / points.size
                     val barWidth = (slotWidth * 0.44f).coerceAtMost(36.dp.toPx())
+                    val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                     points.forEachIndexed { idx, pt ->
-                        val ratio = pt.count.toFloat() / maxVal.toFloat()
-                        val h = (size.height * ratio).coerceAtLeast(6.dp.toPx())
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(
                             color = trackColor,
                             topLeft = Offset(left, 0f),
                             size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(8f, 8f)
+                            cornerRadius = corner
                         )
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset(left, size.height - h),
-                            size = Size(barWidth, h),
-                            cornerRadius = CornerRadius(8f, 8f)
-                        )
+                        if (pt.count > 0) {
+                            val ratio = pt.count.toFloat() / maxVal.toFloat()
+                            val h = (size.height * ratio).coerceAtLeast(4.dp.toPx())
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(left, size.height - h),
+                                size = Size(barWidth, h),
+                                cornerRadius = corner
+                            )
+                        }
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {

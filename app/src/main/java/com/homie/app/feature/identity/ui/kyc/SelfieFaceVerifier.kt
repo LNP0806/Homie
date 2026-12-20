@@ -30,39 +30,53 @@ object SelfieFaceVerifier {
 
     private suspend fun verify(image: InputImage): SelfieVerificationResult {
         val detector = FaceDetection.getClient(detectorOptions)
-        val faces = detector.process(image).await()
-        return when {
-            faces.isEmpty() -> SelfieVerificationResult(
-                passed = false,
-                summary = "Không phát hiện khuôn mặt. Vui lòng chụp lại nơi đủ sáng."
-            )
-            faces.size > 1 -> SelfieVerificationResult(
-                passed = false,
-                summary = "Phát hiện ${faces.size} khuôn mặt. Ảnh selfie chỉ được có 1 người."
-            )
-            else -> {
-                val face = faces.first()
-                val yaw = abs(face.headEulerAngleY)
-                val roll = abs(face.headEulerAngleZ)
-                val leftEye = face.leftEyeOpenProbability
-                val rightEye = face.rightEyeOpenProbability
-                val eyesClosed = (leftEye != null && leftEye < 0.35f) ||
-                    (rightEye != null && rightEye < 0.35f)
-                when {
-                    yaw > 25f || roll > 20f -> SelfieVerificationResult(
-                        passed = false,
-                        summary = "Vui lòng nhìn thẳng vào camera để hệ thống xác nhận rõ khuôn mặt."
-                    )
-                    eyesClosed -> SelfieVerificationResult(
-                        passed = false,
-                        summary = "Vui lòng mở mắt rõ ràng khi chụp ảnh selfie xác minh."
-                    )
-                    else -> SelfieVerificationResult(
-                        passed = true,
-                        summary = "Đã xác nhận 1 khuôn mặt thật (nhìn thẳng, mở mắt, rõ nét)."
-                    )
-                }
-            }
+        val faces = try {
+            detector.process(image).await()
+        } finally {
+            detector.close()
         }
+        val first = faces.firstOrNull()
+        return evaluateFace(
+            faceCount = faces.size,
+            yaw = first?.headEulerAngleY ?: 0f,
+            pitch = first?.headEulerAngleX ?: 0f,
+            roll = first?.headEulerAngleZ ?: 0f,
+            leftEyeOpen = first?.leftEyeOpenProbability,
+            rightEyeOpen = first?.rightEyeOpenProbability
+        )
+    }
+
+    internal fun evaluateFace(
+        faceCount: Int,
+        yaw: Float,
+        pitch: Float,
+        roll: Float,
+        leftEyeOpen: Float?,
+        rightEyeOpen: Float?
+    ): SelfieVerificationResult = when {
+        faceCount == 0 -> SelfieVerificationResult(
+            passed = false,
+            summary = "Không phát hiện khuôn mặt. Vui lòng chụp lại nơi đủ sáng."
+        )
+        faceCount > 1 -> SelfieVerificationResult(
+            passed = false,
+            summary = "Phát hiện $faceCount khuôn mặt. Ảnh selfie chỉ được có 1 người."
+        )
+        abs(yaw) > 25f || abs(pitch) > 20f || abs(roll) > 20f -> SelfieVerificationResult(
+            passed = false,
+            summary = "Vui lòng nhìn thẳng vào camera để hệ thống xác nhận rõ khuôn mặt."
+        )
+        leftEyeOpen == null || rightEyeOpen == null -> SelfieVerificationResult(
+            passed = false,
+            summary = "Không nhận diện rõ mắt (tránh đeo kính râm hoặc che khuất mặt)."
+        )
+        leftEyeOpen < 0.35f || rightEyeOpen < 0.35f -> SelfieVerificationResult(
+            passed = false,
+            summary = "Vui lòng mở mắt rõ ràng khi chụp ảnh selfie xác minh."
+        )
+        else -> SelfieVerificationResult(
+            passed = true,
+            summary = "Đã xác nhận 1 khuôn mặt thật (nhìn thẳng, mở mắt, rõ nét)."
+        )
     }
 }

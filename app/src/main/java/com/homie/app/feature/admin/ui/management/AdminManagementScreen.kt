@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
@@ -58,6 +59,7 @@ import com.homie.app.core.model.ListingStatus
 import com.homie.app.core.model.User
 import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationStatus
+import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
@@ -71,6 +73,12 @@ private sealed interface PendingAdminDelete {
     data class CategoryItem(val id: String, val name: String) : PendingAdminDelete
     data class TemplateItem(val id: String, val name: String) : PendingAdminDelete
 }
+
+private data class PendingRoleChange(
+    val uid: String,
+    val name: String,
+    val isCurrentlyAdmin: Boolean
+)
 
 @Composable
 fun AdminManagementScreen(
@@ -128,6 +136,7 @@ internal fun AdminManagementContent(
     onRetry: () -> Unit
 ) {
     var pendingDelete by remember { mutableStateOf<PendingAdminDelete?>(null) }
+    var pendingRoleChange by remember { mutableStateOf<PendingRoleChange?>(null) }
 
     AdminScaffold(
         title = "Quản trị hệ thống",
@@ -166,7 +175,13 @@ internal fun AdminManagementContent(
                             state = state,
                             onSearchQueryChange = onSearchQueryChange,
                             onSelectUserStatus = onSelectUserStatus,
-                            onToggleRole = onToggleUserRole,
+                            onRequestToggleRole = { user ->
+                                pendingRoleChange = PendingRoleChange(
+                                    uid = user.uid,
+                                    name = user.displayName.ifBlank { user.email },
+                                    isCurrentlyAdmin = user.role == UserRole.ADMIN
+                                )
+                            },
                             onToggleVisibility = onToggleUserVisibility,
                             onRequestDeleteUser = { user ->
                                 pendingDelete = PendingAdminDelete.UserItem(user.uid, user.displayName)
@@ -202,10 +217,31 @@ internal fun AdminManagementContent(
 
                 ManagementDialogs(
                     dialog = state.activeDialog,
+                    isSubmitting = state.isSubmitting,
                     onDismiss = onDismissDialog,
                     onAddCategory = onAddCategory,
                     onAddTemplate = onAddTemplate
                 )
+
+                pendingRoleChange?.let { target ->
+                    val title = if (target.isCurrentlyAdmin) "Hạ quyền quản trị?" else "Cấp quyền quản trị?"
+                    val message = if (target.isCurrentlyAdmin) {
+                        "\"${target.name}\" sẽ trở về quyền người dùng thông thường."
+                    } else {
+                        "\"${target.name}\" sẽ có toàn quyền quản trị hệ thống."
+                    }
+                    AdminConfirmDialog(
+                        title = title,
+                        message = message,
+                        confirmLabel = if (target.isCurrentlyAdmin) "Hạ quyền" else "Cấp Admin",
+                        isDestructive = target.isCurrentlyAdmin,
+                        onConfirm = {
+                            onToggleUserRole(target.uid)
+                            pendingRoleChange = null
+                        },
+                        onDismiss = { pendingRoleChange = null }
+                    )
+                }
 
                 pendingDelete?.let { target ->
                     val (title, message) = when (target) {
@@ -239,7 +275,7 @@ private fun UsersTab(
     state: AdminManagementUiState,
     onSearchQueryChange: (String) -> Unit,
     onSelectUserStatus: (String?) -> Unit,
-    onToggleRole: (String) -> Unit,
+    onRequestToggleRole: (User) -> Unit,
     onToggleVisibility: (String) -> Unit,
     onRequestDeleteUser: (User) -> Unit
 ) {
@@ -254,6 +290,13 @@ private fun UsersTab(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Xoá tìm kiếm")
+                        }
+                    }
+                },
                 placeholder = { Text("Tìm theo tên, email, trường/công ty...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -271,6 +314,7 @@ private fun UsersTab(
                 listOf(
                     VerificationStatus.VERIFIED,
                     VerificationStatus.PENDING,
+                    VerificationStatus.REJECTED,
                     VerificationStatus.UNVERIFIED
                 ).forEach { st ->
                     item {
@@ -283,7 +327,20 @@ private fun UsersTab(
                 }
             }
         }
+        if (state.filteredUsers.isEmpty()) {
+            item {
+                EmptyState("Không tìm thấy người dùng phù hợp.")
+            }
+        }
         items(state.filteredUsers, key = { it.uid }) { user ->
+            val isSelf = user.uid == state.currentUserId
+            val (pillBg, pillFg) = when {
+                user.role == UserRole.ADMIN -> scheme.primaryContainer to scheme.onPrimaryContainer
+                user.verificationStatus == VerificationStatus.VERIFIED -> scheme.secondaryContainer to scheme.onSecondaryContainer
+                user.verificationStatus == VerificationStatus.PENDING -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+                user.verificationStatus == VerificationStatus.REJECTED -> scheme.errorContainer to scheme.onErrorContainer
+                else -> scheme.surfaceVariant to scheme.onSurfaceVariant
+            }
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AdminCardShape,
@@ -301,7 +358,7 @@ private fun UsersTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = user.displayName,
+                                text = if (isSelf) "${user.displayName} (Bạn)" else user.displayName,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -318,16 +375,8 @@ private fun UsersTab(
                         Spacer(Modifier.width(8.dp))
                         AdminPill(
                             text = if (user.role == UserRole.ADMIN) "ADMIN" else verificationStatusLabel(user.verificationStatus),
-                            containerColor = if (user.role == UserRole.ADMIN) {
-                                scheme.primaryContainer
-                            } else {
-                                scheme.secondaryContainer
-                            },
-                            contentColor = if (user.role == UserRole.ADMIN) {
-                                scheme.onPrimaryContainer
-                            } else {
-                                scheme.onSecondaryContainer
-                            }
+                            containerColor = pillBg,
+                            contentColor = pillFg
                         )
                     }
                     Row(
@@ -335,18 +384,31 @@ private fun UsersTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = { onToggleRole(user.uid) }) {
+                        OutlinedButton(
+                            onClick = { onRequestToggleRole(user) },
+                            enabled = !isSelf && !state.isSubmitting
+                        ) {
                             Text(if (user.role == UserRole.ADMIN) "Hạ quyền User" else "Cấp Admin", maxLines = 1)
                         }
-                        IconButton(onClick = { onToggleVisibility(user.uid) }) {
+                        IconButton(
+                            onClick = { onToggleVisibility(user.uid) },
+                            enabled = !isSelf && !state.isSubmitting
+                        ) {
                             Icon(
                                 imageVector = if (user.isProfileVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                 contentDescription = if (user.isProfileVisible) "Ẩn hồ sơ" else "Hiện hồ sơ"
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onRequestDeleteUser(user) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tài khoản", tint = scheme.error)
+                        IconButton(
+                            onClick = { onRequestDeleteUser(user) },
+                            enabled = !isSelf && !state.isSubmitting
+                        ) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = "Xoá tài khoản",
+                                tint = if (isSelf) scheme.onSurfaceVariant.copy(alpha = 0.38f) else scheme.error
+                            )
                         }
                     }
                 }
@@ -375,6 +437,13 @@ private fun ListingsTab(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Xoá tìm kiếm")
+                        }
+                    }
+                },
                 placeholder = { Text("Tìm theo tiêu đề, quận, địa chỉ...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -397,7 +466,12 @@ private fun ListingsTab(
                         label = { Text("Tất cả (${state.listings.size})") }
                     )
                 }
-                listOf(ListingStatus.ACTIVE, ListingStatus.HIDDEN, ListingStatus.MATCHED).forEach { st ->
+                listOf(
+                    ListingStatus.ACTIVE,
+                    ListingStatus.HIDDEN,
+                    ListingStatus.MATCHED,
+                    ListingStatus.DRAFT
+                ).forEach { st ->
                     item {
                         FilterChip(
                             selected = state.selectedListingStatus == st,
@@ -408,7 +482,18 @@ private fun ListingsTab(
                 }
             }
         }
+        if (state.filteredListings.isEmpty()) {
+            item {
+                EmptyState("Không tìm thấy tin đăng phù hợp.")
+            }
+        }
         items(state.filteredListings, key = { it.id }) { listing ->
+            val (statusBg, statusFg) = when (listing.status) {
+                ListingStatus.ACTIVE -> scheme.secondaryContainer to scheme.onSecondaryContainer
+                ListingStatus.HIDDEN -> scheme.errorContainer to scheme.onErrorContainer
+                ListingStatus.MATCHED -> scheme.primaryContainer to scheme.onPrimaryContainer
+                else -> scheme.surfaceVariant to scheme.onSurfaceVariant
+            }
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AdminCardShape,
@@ -438,8 +523,8 @@ private fun ListingsTab(
                         Spacer(Modifier.width(8.dp))
                         AdminPill(
                             text = listingStatusLabel(listing.status),
-                            containerColor = scheme.secondaryContainer,
-                            contentColor = scheme.onSecondaryContainer
+                            containerColor = statusBg,
+                            contentColor = statusFg
                         )
                     }
                     Text(
@@ -471,11 +556,17 @@ private fun ListingsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = { onToggleHidden(listing.id, listing.status) }) {
+                        OutlinedButton(
+                            onClick = { onToggleHidden(listing.id, listing.status) },
+                            enabled = !state.isSubmitting
+                        ) {
                             Text(if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin", maxLines = 1)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { onRequestDeleteListing(listing) }) {
+                        IconButton(
+                            onClick = { onRequestDeleteListing(listing) },
+                            enabled = !state.isSubmitting
+                        ) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Xoá tin", tint = scheme.error)
                         }
                     }
@@ -593,6 +684,7 @@ private fun ConfigTab(
 @Composable
 private fun ManagementDialogs(
     dialog: ManagementDialog?,
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onAddCategory: (String, String) -> Unit,
     onAddTemplate: (String, String, String, String, String, String) -> Unit
@@ -627,7 +719,12 @@ private fun ManagementDialogs(
                         )
                     }
                 },
-                confirmButton = { Button(onClick = { onAddCategory(type, name) }) { Text("Thêm") } },
+                confirmButton = {
+                    Button(
+                        onClick = { onAddCategory(type, name) },
+                        enabled = name.isNotBlank() && !isSubmitting
+                    ) { Text("Thêm") }
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -656,7 +753,10 @@ private fun ManagementDialogs(
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { onAddTemplate(name, desc, utility, quiet, guest, pet) }) { Text("Lưu mẫu") }
+                    Button(
+                        onClick = { onAddTemplate(name, desc, utility, quiet, guest, pet) },
+                        enabled = name.isNotBlank() && !isSubmitting
+                    ) { Text("Lưu mẫu") }
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )

@@ -3,6 +3,8 @@ package com.homie.app.feature.listings.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +12,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -53,18 +58,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
 import com.homie.app.feature.listings.ui.common.ScamWarningBanner
+import com.homie.app.navigation.HomieRoutes
 
 @Composable
-fun ReportAndHistoryScreen(onBack: () -> Unit) {
+fun ReportAndHistoryScreen(
+    onBack: () -> Unit,
+    onNavigate: (String) -> Unit = {}
+) {
     val viewModel: ReportAndHistoryViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -79,6 +88,7 @@ fun ReportAndHistoryScreen(onBack: () -> Unit) {
     ReportAndHistoryContent(
         state = state,
         onBack = onBack,
+        onOpenListing = { id -> onNavigate(HomieRoutes.listingDetail(id)) },
         onSelectTab = viewModel::selectTab,
         onRemoveHistoryEntry = viewModel::removeHistoryEntry,
         onClearHistory = viewModel::clearHistory,
@@ -99,6 +109,7 @@ fun ReportAndHistoryScreen(onBack: () -> Unit) {
 internal fun ReportAndHistoryContent(
     state: ReportAndHistoryUiState,
     onBack: () -> Unit,
+    onOpenListing: (String) -> Unit = {},
     onSelectTab: (ReportHistoryTab) -> Unit,
     onRemoveHistoryEntry: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -151,6 +162,7 @@ internal fun ReportAndHistoryContent(
                 state.selectedTab == ReportHistoryTab.VIEW_HISTORY -> {
                     ViewHistoryTabContent(
                         items = state.historyItems,
+                        onOpenListing = onOpenListing,
                         onRemoveEntry = onRemoveHistoryEntry,
                         onReportItem = { listingId ->
                             onSelectListingToReport(listingId)
@@ -196,6 +208,7 @@ internal fun ReportAndHistoryContent(
 @Composable
 private fun ViewHistoryTabContent(
     items: List<ViewHistoryItem>,
+    onOpenListing: (String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onReportItem: (String) -> Unit
 ) {
@@ -209,7 +222,10 @@ private fun ViewHistoryTabContent(
     ) {
         items(items, key = { it.listing.id }) { entry ->
             val listing = entry.listing
-            Card(shape = RoundedCornerShape(14.dp)) {
+            Card(
+                onClick = { onOpenListing(listing.id) },
+                shape = RoundedCornerShape(14.dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,15 +363,16 @@ private fun ReportListingTabContent(
                     ) {
                         OutlinedButton(onClick = onPickEvidence) {
                             Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                            Text(" Ảnh chứng cứ (${state.evidenceUris.size}/5)")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ảnh chứng cứ (${state.evidenceUris.size}/5)")
                         }
                     }
 
                     if (state.evidenceUris.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(state.evidenceUris, key = { it }) { uri ->
-                                Box(modifier = Modifier.size(72.dp)) {
-                                    AsyncImage(
+                                Box(modifier = Modifier.size(80.dp)) {
+                                    HomieImage(
                                         model = uri,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
@@ -363,13 +380,29 @@ private fun ReportListingTabContent(
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(8.dp))
                                     )
-                                    IconButton(
-                                        onClick = { onRemoveEvidence(uri) },
+                                    Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .size(22.dp)
+                                            .size(32.dp)
+                                            .clickable { onRemoveEvidence(uri) }
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Xóa", tint = MaterialTheme.colorScheme.error)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                                                    CircleShape
+                                                )
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "Xóa",
+                                                tint = MaterialTheme.colorScheme.surface,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

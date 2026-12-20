@@ -142,12 +142,15 @@ internal fun SignaturePad(
                                         onSignatureChanged(SignatureCodec.encode(strokes))
                                     }
                                     currentStroke = emptyList()
+                                },
+                                onDragCancel = {
+                                    currentStroke = emptyList()
                                 }
                             )
                         }
                 ) {
                     val all = if (currentStroke.size >= 2) strokes + listOf(currentStroke) else strokes
-                    drawNormalizedStrokes(all, strokeColor, 5f)
+                    drawNormalizedStrokes(all, strokeColor, 2.5.dp.toPx())
                 }
             }
         }
@@ -169,7 +172,7 @@ internal fun SignaturePreviewBox(
         color = MaterialTheme.colorScheme.surface
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawNormalizedStrokes(strokes, strokeColor, 3.5f)
+            drawNormalizedStrokes(strokes, strokeColor, 1.75.dp.toPx())
         }
     }
 }

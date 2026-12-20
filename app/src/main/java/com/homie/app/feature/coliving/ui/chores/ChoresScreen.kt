@@ -202,7 +202,11 @@ internal fun ChoresContent(
                                 if (state.filteredChores.isEmpty()) {
                                     item {
                                         Text(
-                                            text = "Không có việc nhà nào được xếp vào ngày này.",
+                                            text = if (state.selectedDayOfWeek == null) {
+                                                "Chưa có việc nhà nào được tạo trong phòng."
+                                            } else {
+                                                "Không có việc nhà nào được xếp vào ngày này."
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(top = 8.dp)
@@ -564,7 +568,10 @@ private fun CreateChoreDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(title, selectedDay, selectedOrder.toList()) }) {
+            Button(
+                enabled = title.isNotBlank() && selectedOrder.isNotEmpty(),
+                onClick = { onConfirm(title.trim(), selectedDay, selectedOrder.toList()) }
+            ) {
                 Text("Tạo")
             }
         },

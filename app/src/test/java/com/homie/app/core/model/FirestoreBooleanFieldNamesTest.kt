@@ -1,6 +1,7 @@
 package com.homie.app.core.model
 
 import com.google.firebase.firestore.util.CustomClassMapper
+import com.homie.app.feature.admin.data.AdminCategory
 import com.homie.app.feature.coliving.data.HouseholdNote
 import com.homie.app.feature.coliving.data.ShoppingItem
 import org.junit.Assert.assertEquals
@@ -73,5 +74,12 @@ class FirestoreBooleanFieldNamesTest {
         assertTrue(m["isRecalled"] == true)
         assertFalse(m.containsKey("recalled"))
         assertEquals(true, fromMap(m, ChatMessage::class.java).isRecalled)
+    }
+
+    @Test fun adminCategory_isActive_readsExplicitUpdate() {
+        val map = toMap(AdminCategory(id = "c1", name = "Wifi", isActive = true))
+        assertTrue(map["isActive"] == true)
+        assertFalse(map.containsKey("active"))
+        assertFalse(fromMap(map + ("isActive" to false), AdminCategory::class.java).isActive)
     }
 }

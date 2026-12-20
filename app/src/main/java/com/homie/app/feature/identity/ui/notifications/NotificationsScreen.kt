@@ -70,7 +70,12 @@ fun NotificationsScreen(
         onMarkAllAsRead = viewModel::markAllAsRead,
         onDelete = viewModel::delete,
         onDeleteAll = viewModel::deleteAll,
-        onOpenDeepLink = { route -> if (route != null) onNavigate(route) },
+        onOpenDeepLink = { route ->
+            val clean = route?.trim().orEmpty()
+            if (clean.isNotEmpty()) {
+                runCatching { onNavigate(clean) }
+            }
+        },
         onMessageShown = viewModel::onMessageShown
     )
 }
@@ -181,10 +186,9 @@ private fun NotificationCard(
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
     }
     OutlinedCard(
+        onClick = onClick,
         colors = CardDefaults.outlinedCardColors(containerColor = containerColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -228,6 +232,7 @@ private fun NotificationCard(
 }
 
 private fun formatRelativeTime(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "Vừa xong"
     val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
     val minutes = diffMs / 60_000L
     return when {

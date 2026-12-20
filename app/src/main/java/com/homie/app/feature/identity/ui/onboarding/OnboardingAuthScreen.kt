@@ -233,7 +233,7 @@ internal fun OnboardingAuthContent(
                     if (!otpSent) {
                         Button(
                             onClick = { onRequestPhoneOtp(phone) },
-                            enabled = phone.length >= 9 && !state.isSendingOtp,
+                            enabled = phone.trim().count { it.isDigit() } >= 9 && !state.isSendingOtp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (state.isSendingOtp) {
@@ -272,11 +272,14 @@ internal fun OnboardingAuthContent(
                 if (otpSent) {
                     Button(
                         enabled = otp.length == 6 && !state.isSubmitting,
-                        onClick = {
-                            onVerifyPhoneOtp(otp)
-                            showPhoneDialog = false
+                        onClick = { onVerifyPhoneOtp(otp) }
+                    ) {
+                        if (state.isSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("Xác nhận OTP")
                         }
-                    ) { Text("Xác nhận OTP") }
+                    }
                 }
             },
             dismissButton = {

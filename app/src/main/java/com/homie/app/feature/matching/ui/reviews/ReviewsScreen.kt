@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CardDefaults
@@ -140,6 +141,7 @@ private fun Review.ratingFor(criterion: ReviewCriterion): Int = when (criterion)
 /** Overall score first, then one bar per criterion, so strengths and weak spots read at a glance. */
 @Composable
 private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
+    if (reviews.isEmpty()) return
     val overall = average ?: reviews.map { it.review.overallRating() }.average()
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -162,7 +164,7 @@ private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(criterion.label, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(
-                        progress = { (value / 5).toFloat() },
+                        progress = { (value / 5.0).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.tertiary
                     )
@@ -220,29 +222,31 @@ private fun WriteReviewDialog(
                             )
                         }
                     }
-                }
-                ReviewCriterion.entries.forEach { criterion ->
-                    // Label on its own line: label + 5 x 48dp stars overflow the dialog width for long labels.
-                    Column {
-                        Text(criterion.label, style = MaterialTheme.typography.bodyMedium)
-                        Row {
-                            val selected = form.ratings[criterion] ?: 0
-                            (1..5).forEach { star ->
-                                IconButton(onClick = { onRate(criterion, star) }) {
-                                    Icon(
-                                        imageVector = if (star <= selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                        contentDescription = "${criterion.label} $star sao"
-                                    )
+                    ReviewCriterion.entries.forEach { criterion ->
+                        Column {
+                            Text(criterion.label, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val selected = form.ratings[criterion] ?: 0
+                                (1..5).forEach { star ->
+                                    IconButton(
+                                        onClick = { onRate(criterion, star) },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (star <= selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                            contentDescription = "${criterion.label} $star sao"
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                    OutlinedTextField(form.comment, onCommentChange, label = { Text("Nhận xét (tuỳ chọn)") })
                 }
-                OutlinedTextField(form.comment, onCommentChange, label = { Text("Nhận xét (tuỳ chọn)") })
                 form.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { Button(onClick = onSubmit, enabled = form.canSubmit) { Text("Gửi") } },
+        confirmButton = { Button(onClick = onSubmit, enabled = state.partners.isNotEmpty() && form.canSubmit) { Text("Gửi") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )
 }

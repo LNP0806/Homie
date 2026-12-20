@@ -3,6 +3,7 @@ package com.homie.app.feature.listings.ui
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,7 +38,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -49,26 +51,31 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
@@ -164,7 +171,7 @@ internal fun ListingDetailContent(
             }
         },
         bottomBar = {
-            if (item != null) {
+            if (item != null && item.listing.ownerId != state.currentUserId) {
                 Surface(tonalElevation = 4.dp) {
                     Row(
                         modifier = Modifier
@@ -177,15 +184,17 @@ internal fun ListingDetailContent(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                            Text(" Hẹn xem", maxLines = 1)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Hẹn xem", maxLines = 1)
                         }
                         Button(
                             onClick = { onMessageOwner(item.listing.ownerId) },
-                            enabled = item.listing.ownerId.isNotBlank() && item.listing.ownerId != state.currentUserId,
+                            enabled = item.listing.ownerId.isNotBlank(),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)
-                            Text(" Nhắn tin", maxLines = 1)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Nhắn tin", maxLines = 1)
                         }
                     }
                 }
@@ -308,7 +317,17 @@ internal fun ListingDetailContent(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     listing.amenities.forEach { amenity ->
-                                        AssistChip(onClick = {}, label = { Text(amenity) })
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = amenity,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -334,7 +353,8 @@ internal fun ListingDetailContent(
                                     )
                                     TextButton(onClick = onOpenMap) {
                                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Text(" Mở bản đồ")
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Mở bản đồ")
                                     }
                                 }
                                 Row(
@@ -384,21 +404,33 @@ internal fun ListingDetailContent(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
+                                            modifier = Modifier.weight(1f),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = item.owner.displayName.firstOrNull()?.uppercase() ?: "?",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            if (item.owner.avatarUrl.isNotBlank()) {
+                                                HomieImage(
+                                                    model = item.owner.avatarUrl,
+                                                    contentDescription = item.owner.displayName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(CircleShape)
                                                 )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = item.owner.displayName.firstOrNull()?.uppercase() ?: "?",
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                }
                                             }
                                             Column {
                                                 Row(
@@ -516,7 +548,7 @@ private fun GalleryHeader(
             .height(240.dp)
     ) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            AsyncImage(
+            HomieImage(
                 model = imageUrls[page],
                 contentDescription = "Ảnh phòng ${page + 1}",
                 contentScale = ContentScale.Crop,
@@ -553,16 +585,31 @@ private fun FullscreenImageDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            color = Color.Black
         ) {
             val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { imageUrls.size })
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+            ) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    AsyncImage(
+                    var scale by remember(page) { mutableFloatStateOf(1f) }
+                    HomieImage(
                         model = imageUrls[page],
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(page) {
+                                detectTransformGestures { _, _, zoom, _ ->
+                                    scale = (scale * zoom).coerceIn(1f, 3f)
+                                }
+                            }
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale
+                            )
                     )
                 }
                 IconButton(
@@ -570,16 +617,24 @@ private fun FullscreenImageDialog(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Đóng")
+                    Icon(Icons.Default.Close, contentDescription = "Đóng", tint = Color.White)
                 }
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Black.copy(alpha = 0.6f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(20.dp),
-                    style = MaterialTheme.typography.titleSmall
-                )
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
             }
         }
     }
@@ -589,7 +644,8 @@ private fun FullscreenImageDialog(
 private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
@@ -599,7 +655,9 @@ private fun DetailRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

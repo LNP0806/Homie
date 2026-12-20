@@ -72,6 +72,23 @@ class AutopilotController(
     /** Bumped by every send and cancel so a plan that arrives after a cancel is discarded. */
     private var generation = 0
 
+    /** Cancels any active run, clears chat history and timers (used on sign-out / account switch). */
+    fun reset() {
+        generation++
+        pauseRequested = false
+        job?.cancel()
+        moodJob?.cancel()
+        undoTimer?.cancel()
+        job = null
+        moodJob = null
+        undoTimer = null
+        undoToken = null
+        pending = emptyList()
+        _run.value = AutopilotRun.Idle
+        _mood.value = RobotMood.IDLE
+        _entries.value = emptyList()
+    }
+
     /** Plans and runs [text]. Ignored when blank or while another message is being planned or run. */
     fun send(text: String) {
         val command = text.trim()

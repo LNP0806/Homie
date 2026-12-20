@@ -45,7 +45,7 @@ class SearchFilterViewModel @Inject constructor(
     private val userMessage = MutableStateFlow<String?>(null)
     private val reloadTrigger = MutableStateFlow(0)
 
-    private val directoryFlow = combine(
+    private fun observeDirectory() = combine(
         listingRepository.observeActiveListings(),
         userDirectoryRepository.observeUsers(),
         userDirectoryRepository.observeLifestyleProfiles()
@@ -54,59 +54,64 @@ class SearchFilterViewModel @Inject constructor(
     val uiState: StateFlow<SearchFilterUiState> =
         combine(session.userIdFlow(), reloadTrigger) { uid, _ -> uid }
             .flatMapLatest { uid ->
-                val savedListingFlow = if (uid == null) flowOf(emptyList()) else savedListingRepository.observeSavedListings(uid)
-                val savedFilterFlow = if (uid == null) flowOf(emptyList()) else searchFilterRepository.observeSavedFilters(uid)
-                val historyFlow = if (uid == null) flowOf(emptyList()) else searchFilterRepository.observeSearchHistory(uid)
-
-                combine(
-                    directoryFlow,
-                    savedListingFlow,
-                    savedFilterFlow,
-                    historyFlow,
-                    draftCriteria,
-                    userMessage
-                ) { array ->
-                    @Suppress("UNCHECKED_CAST")
-                    val bundle = array[0] as Triple<
-                        List<com.homie.app.core.model.Listing>,
-                        Map<String, com.homie.app.core.model.User>,
-                        Map<String, com.homie.app.core.model.LifestyleProfile>
-                        >
-                    @Suppress("UNCHECKED_CAST")
-                    val savedDocs = array[1] as List<com.homie.app.feature.listings.model.SavedListing>
-                    @Suppress("UNCHECKED_CAST")
-                    val filters = array[2] as List<SavedFilter>
-                    @Suppress("UNCHECKED_CAST")
-                    val history = array[3] as List<String>
-                    val criteria = array[4] as ListingFilterCriteria
-                    val msg = array[5] as String?
-
-                    val enriched = ListingMetaEnricher.enrichList(
-                        listings = bundle.first,
-                        currentUserId = uid,
-                        usersById = bundle.second,
-                        profilesById = bundle.third,
-                        savedListings = savedDocs,
-                        anchorLat = criteria.centerLat,
-                        anchorLng = criteria.centerLng
-                    )
-                    val matched = ListingRanker.filterAndRank(enriched, criteria)
-
-                    SearchFilterUiState(
-                        isLoading = false,
-                        criteria = criteria,
-                        savedFilters = filters,
-                        searchHistory = history,
-                        matchingResults = matched,
-                        userMessage = msg
-                    )
-                }.catch { err ->
-                    emit(
+                if (uid == null) {
+                    flowOf(
                         SearchFilterUiState(
                             isLoading = false,
-                            errorMessage = err.message ?: "Không tải được bộ lọc"
+                            criteria = draftCriteria.value
                         )
                     )
+                } else {
+                    combine(
+                        observeDirectory(),
+                        savedListingRepository.observeSavedListings(uid),
+                        searchFilterRepository.observeSavedFilters(uid),
+                        searchFilterRepository.observeSearchHistory(uid),
+                        draftCriteria,
+                        userMessage
+                    ) { array ->
+                        @Suppress("UNCHECKED_CAST")
+                        val bundle = array[0] as Triple<
+                            List<com.homie.app.core.model.Listing>,
+                            Map<String, com.homie.app.core.model.User>,
+                            Map<String, com.homie.app.core.model.LifestyleProfile>
+                            >
+                        @Suppress("UNCHECKED_CAST")
+                        val savedDocs = array[1] as List<com.homie.app.feature.listings.model.SavedListing>
+                        @Suppress("UNCHECKED_CAST")
+                        val filters = array[2] as List<SavedFilter>
+                        @Suppress("UNCHECKED_CAST")
+                        val history = array[3] as List<String>
+                        val criteria = array[4] as ListingFilterCriteria
+                        val msg = array[5] as String?
+
+                        val enriched = ListingMetaEnricher.enrichList(
+                            listings = bundle.first,
+                            currentUserId = uid,
+                            usersById = bundle.second,
+                            profilesById = bundle.third,
+                            savedListings = savedDocs,
+                            anchorLat = criteria.centerLat,
+                            anchorLng = criteria.centerLng
+                        )
+                        val matched = ListingRanker.filterAndRank(enriched, criteria)
+
+                        SearchFilterUiState(
+                            isLoading = false,
+                            criteria = criteria,
+                            savedFilters = filters,
+                            searchHistory = history,
+                            matchingResults = matched,
+                            userMessage = msg
+                        )
+                    }.catch { err ->
+                        emit(
+                            SearchFilterUiState(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Không tải được bộ lọc"
+                            )
+                        )
+                    }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchFilterUiState())

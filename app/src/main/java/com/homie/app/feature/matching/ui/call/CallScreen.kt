@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.FlipCameraAndroid
@@ -29,8 +32,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,8 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -178,7 +181,9 @@ private fun CallContent(
     val showRemoteVideo = connected && session.isVideo && controls.remoteCameraOn && activeEngine != null
     var confirmBlock by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val containerWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         if (showRemoteVideo) {
             WebRtcVideoView(activeEngine!!, local = false, modifier = Modifier.fillMaxSize().testTag("remote-video"))
             // Keeps the white text readable over a bright picture.
@@ -219,7 +224,7 @@ private fun CallContent(
             }
         }
         if (!ended && activeEngine != null && controls.hasLocalCamera && controls.cameraOn && state !is CallState.Connecting) {
-            LocalPreview(activeEngine)
+            LocalPreview(activeEngine, containerWidthPx, containerHeightPx)
         }
     }
     if (confirmBlock) {
@@ -300,11 +305,26 @@ private fun InCallControls(
     onHangUp: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        RoundControl(if (controls.muted) Icons.Default.MicOff else Icons.Default.Mic, "Tắt mic", controls.muted, onMute)
-        RoundControl(if (controls.speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Loa", controls.speakerOn, onSpeaker)
+        RoundControl(
+            if (controls.muted) Icons.Default.MicOff else Icons.Default.Mic,
+            if (controls.muted) "Bật mic" else "Tắt mic",
+            controls.muted,
+            onMute
+        )
+        RoundControl(
+            if (controls.speakerOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+            if (controls.speakerOn) "Tắt loa" else "Loa ngoài",
+            controls.speakerOn,
+            onSpeaker
+        )
         if (session.type == CallType.VIDEO && controls.hasLocalCamera) {
-            RoundControl(if (controls.cameraOn) Icons.Default.Videocam else Icons.Default.VideocamOff, "Tắt camera", !controls.cameraOn, onCamera)
-            RoundControl(Icons.Default.FlipCameraAndroid, "Đổi camera", false, onFlip)
+            RoundControl(
+                if (controls.cameraOn) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                if (controls.cameraOn) "Tắt cam" else "Bật cam",
+                !controls.cameraOn,
+                onCamera
+            )
+            RoundControl(Icons.Default.FlipCameraAndroid, "Đổi cam", false, onFlip)
         }
     }
     Spacer(Modifier.height(20.dp))
@@ -347,7 +367,20 @@ private fun EndedActions(session: CallSession, onRedial: (CallSession) -> Unit, 
 
 /** The own camera in a corner window that can be dragged around. */
 @Composable
-private fun BoxScope.LocalPreview(engine: com.homie.app.feature.matching.call.WebRtcEngine) {
+private fun BoxScope.LocalPreview(
+    engine: com.homie.app.feature.matching.call.WebRtcEngine,
+    containerWidthPx: Float,
+    containerHeightPx: Float
+) {
+    val density = LocalDensity.current
+    val previewW = with(density) { 96.dp.toPx() }
+    val previewH = with(density) { 144.dp.toPx() }
+    val marginPx = with(density) { 16.dp.toPx() }
+    val topBasePx = with(density) { 56.dp.toPx() }
+    val minX = -(containerWidthPx - previewW - marginPx * 2f).coerceAtLeast(0f)
+    val maxX = 0f
+    val minY = -topBasePx.coerceAtMost(containerHeightPx * 0.2f)
+    val maxY = (containerHeightPx - previewH - topBasePx - marginPx * 2f).coerceAtLeast(0f)
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
     Box(
@@ -357,12 +390,13 @@ private fun BoxScope.LocalPreview(engine: com.homie.app.feature.matching.call.We
             .align(Alignment.TopEnd)
             .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
             .size(width = 96.dp, height = 144.dp)
-            .background(Color.Black, RoundedCornerShape(12.dp))
-            .pointerInput(Unit) {
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black)
+            .pointerInput(minX, maxX, minY, maxY) {
                 detectDragGestures { change, drag ->
                     change.consume()
-                    offsetX += drag.x
-                    offsetY += drag.y
+                    offsetX = (offsetX + drag.x).coerceIn(minX, maxX)
+                    offsetY = (offsetY + drag.y).coerceIn(minY, maxY)
                 }
             }
             .testTag("local-preview")

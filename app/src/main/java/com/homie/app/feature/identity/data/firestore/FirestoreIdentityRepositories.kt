@@ -38,8 +38,17 @@ class FirestoreIdentityProfileRepository(
         db.collection(FirestoreCollections.USERS).document(uid).asFlow()
 
     override suspend fun updateProfile(user: User): AppResult<Unit> = firestoreCall {
-        val updated = user.copy(updatedAt = System.currentTimeMillis())
-        db.collection(FirestoreCollections.USERS).document(updated.uid).set(updated).await()
+        val updates = mutableMapOf<String, Any>(
+            "displayName" to user.displayName.trim(),
+            "schoolOrCompany" to user.schoolOrCompany.trim(),
+            "bio" to user.bio.trim(),
+            "hobbies" to user.hobbies,
+            "updatedAt" to System.currentTimeMillis()
+        )
+        if (user.gender.isNotBlank()) {
+            updates["gender"] = user.gender
+        }
+        db.collection(FirestoreCollections.USERS).document(user.uid).update(updates).await()
     }
 
     override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> =
@@ -185,6 +194,11 @@ class FirestoreIdentityAuthRepository(
             user.uid
         }
 
+    override suspend fun ensureCurrentUserDocument(): AppResult<Unit> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
+        ensureUserDocument(current)
+    }
+
     override suspend fun sendEmailVerification(): AppResult<Unit> = firestoreCall {
         val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
         current.sendEmailVerification().await()
@@ -200,8 +214,16 @@ class FirestoreIdentityAuthRepository(
     }
 
     override suspend fun deleteAccount(uid: String): AppResult<Unit> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
+        val lastSignIn = current.metadata?.lastSignInTimestamp ?: 0L
+        if (lastSignIn > 0L && System.currentTimeMillis() - lastSignIn > 4 * 60 * 1000L) {
+            throw IllegalStateException("Vui lòng đăng xuất và đăng nhập lại trước khi xoá tài khoản để xác nhận bảo mật.")
+        }
+        runCatching {
+            db.collection(FirestoreCollections.LIFESTYLE_PROFILES).document(uid).delete().await()
+        }
         db.collection(FirestoreCollections.USERS).document(uid).delete().await()
-        auth.currentUser?.delete()?.await()
+        current.delete().await()
     }
 }
 

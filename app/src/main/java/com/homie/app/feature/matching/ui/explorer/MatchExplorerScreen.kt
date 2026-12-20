@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledIconButton
@@ -38,8 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -137,10 +138,12 @@ fun MatchExplorerContent(
                     state.isLoading -> LoadingState()
                     error != null -> ErrorState(error, onRetry)
                     current == null -> EmptyState(message = "Bạn đã xem hết người phù hợp. Quay lại sau nhé!")
-                    else -> CandidateCard(
-                        candidate = current,
-                        onOpenProfile = { onNavigate(HomieRoutes.userCompatibility(current.user.uid)) }
-                    )
+                    else -> key(current.user.uid) {
+                        CandidateCard(
+                            candidate = current,
+                            onOpenProfile = { onNavigate(HomieRoutes.userCompatibility(current.user.uid)) }
+                        )
+                    }
                 }
             }
             if (!state.isLoading && error == null && current != null) {
@@ -182,8 +185,10 @@ private fun CandidateCard(candidate: Candidate, onOpenProfile: () -> Unit) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val age = ageOf(user.birthYear)
+                        val titleText = if (age != null) "${user.displayName}, $age" else user.displayName
                         Text(
-                            if (user.birthYear > 0) "${user.displayName}, ${ageOf(user.birthYear)}" else user.displayName,
+                            titleText,
                             style = MaterialTheme.typography.headlineSmall,
                             modifier = Modifier.weight(1f, fill = false)
                         )
@@ -209,20 +214,55 @@ private fun CandidateCard(candidate: Candidate, onOpenProfile: () -> Unit) {
                 }
                 if (candidate.sharedCriteria.isNotEmpty()) {
                     Text("Điểm chung nổi bật", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        candidate.sharedCriteria.forEach {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(it) },
-                                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        candidate.sharedCriteria.forEach { label ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
                         }
                     }
                 }
                 if (user.hobbies.isNotEmpty()) {
                     Text("Sở thích", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        user.hobbies.forEach { AssistChip(onClick = {}, label = { Text(it) }) }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        user.hobbies.forEach { hobby ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    hobby,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 OutlinedButton(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth()) { Text("Xem hồ sơ & % Hợp") }
@@ -278,7 +318,11 @@ private fun SwipeButton(label: String, button: @Composable () -> Unit) {
     }
 }
 
-private fun ageOf(birthYear: Int): Int = Calendar.getInstance().get(Calendar.YEAR) - birthYear
+private fun ageOf(birthYear: Int): Int? {
+    if (birthYear <= 0) return null
+    val age = Calendar.getInstance().get(Calendar.YEAR) - birthYear
+    return age.takeIf { it in 16..99 }
+}
 
 private val previewCandidate = Candidate(
     user = FakeDataset.users[1],
