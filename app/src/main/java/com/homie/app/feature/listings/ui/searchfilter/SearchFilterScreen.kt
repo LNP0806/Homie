@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,8 @@ import com.homie.app.feature.listings.model.SavedFilter
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.SearchCommandHandler
 import com.homie.app.navigation.HomieRoutes
 import kotlin.math.roundToInt
 
@@ -68,6 +71,22 @@ import kotlin.math.roundToInt
 fun SearchFilterScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val viewModel: SearchFilterViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bus = LocalAutopilotCommandBus.current
+    // While composed, the chat autopilot may fill this filter through the view model.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.registerScreen(
+            owner,
+            HomieRoutes.SEARCH_FILTER,
+            SearchCommandHandler(
+                ready = { viewModel.uiState.value.let { !it.isLoading && it.errorMessage == null } },
+                criteria = { viewModel.uiState.value.criteria },
+                resultCount = { viewModel.uiState.value.matchingResults.size },
+                apply = viewModel::applyCriteria
+            )
+        )
+        onDispose { bus?.unregisterScreen(owner) }
+    }
 
     SearchFilterContent(
         state = state,

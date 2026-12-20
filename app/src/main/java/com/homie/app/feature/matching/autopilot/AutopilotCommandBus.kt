@@ -43,6 +43,29 @@ class AutopilotCommandBus {
         }
     }
 
+    private class ScreenEntry(val owner: Any, val handler: ScreenHandler)
+
+    private val screens = mutableMapOf<String, ScreenEntry>()
+
+    /** Registers [handler] for the screen at [route]; the latest registration for a route wins. */
+    fun registerScreen(owner: Any, route: String, handler: ScreenHandler) {
+        screens[route] = ScreenEntry(owner, handler)
+    }
+
+    fun unregisterScreen(owner: Any) {
+        screens.entries.removeAll { it.value.owner === owner }
+    }
+
+    /** Waits (cancellable) up to [timeoutMs] for the screen at [route] to be composed and ready; null if it never is. */
+    suspend fun awaitScreen(route: String, timeoutMs: Long = SEND_TIMEOUT_MS): ScreenHandler? = withTimeoutOrNull(timeoutMs) {
+        var found = screens[route]?.handler?.takeIf { it.isReady() }
+        while (found == null) {
+            delay(POLL_MS)
+            found = screens[route]?.handler?.takeIf { it.isReady() }
+        }
+        found
+    }
+
     /** Id of the card on top of the registered screen, or null when there is none. */
     fun topCardId(): String? = handler?.topCardId()
 

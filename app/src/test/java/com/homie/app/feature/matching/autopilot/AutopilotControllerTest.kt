@@ -81,6 +81,7 @@ class AutopilotControllerTest {
             is ChatEntry.Assistant -> e.text
             is ChatEntry.Step -> e.text
             is ChatEntry.Status -> e.text
+            is ChatEntry.Confirm -> e.title
         }
     }
 

@@ -24,6 +24,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,9 @@ import com.homie.app.feature.identity.data.NotificationPreferences
 import com.homie.app.feature.identity.ui.common.IdentityScaffold
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyUiState
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyViewModel
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.SettingKey
+import com.homie.app.feature.matching.autopilot.SettingsCommandHandler
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -52,6 +57,34 @@ fun SettingsPrivacyScreen(
 ) {
     val viewModel: SettingsPrivacyViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bus = LocalAutopilotCommandBus.current
+    val darkNow by rememberUpdatedState(isDarkMode)
+    val setDark by rememberUpdatedState(onToggleDarkMode)
+    // While composed, the chat autopilot may flip these switches through the same callbacks the taps use.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.registerScreen(
+            owner,
+            HomieRoutes.SETTINGS_PRIVACY,
+            SettingsCommandHandler(
+                ready = { !viewModel.uiState.value.isLoading },
+                read = { key -> readSetting(key, viewModel.uiState.value, darkNow) },
+                write = { key, value ->
+                    val on = value == "on"
+                    when (key) {
+                        SettingKey.DARK_MODE -> setDark(on)
+                        SettingKey.LANGUAGE -> viewModel.setLanguage(value)
+                        SettingKey.PROFILE_VISIBLE -> viewModel.toggleProfileVisibility(on)
+                        SettingKey.NOTIF_MATCH -> viewModel.updateNotificationPrefs { it.copy(matchAlerts = on) }
+                        SettingKey.NOTIF_CHAT -> viewModel.updateNotificationPrefs { it.copy(chatMessages = on) }
+                        SettingKey.NOTIF_APPOINTMENT -> viewModel.updateNotificationPrefs { it.copy(appointments = on) }
+                        SettingKey.NOTIF_HOUSEHOLD -> viewModel.updateNotificationPrefs { it.copy(householdUpdates = on) }
+                    }
+                }
+            )
+        )
+        onDispose { bus?.unregisterScreen(owner) }
+    }
 
     SettingsPrivacyContent(
         state = state,
@@ -73,6 +106,19 @@ fun SettingsPrivacyScreen(
         },
         onMessageShown = viewModel::onMessageShown
     )
+}
+
+private fun readSetting(key: SettingKey, state: SettingsPrivacyUiState, darkMode: Boolean): String {
+    fun onOff(value: Boolean) = if (value) "on" else "off"
+    return when (key) {
+        SettingKey.DARK_MODE -> onOff(darkMode)
+        SettingKey.LANGUAGE -> state.language
+        SettingKey.PROFILE_VISIBLE -> onOff(state.isProfileVisible)
+        SettingKey.NOTIF_MATCH -> onOff(state.notificationPrefs.matchAlerts)
+        SettingKey.NOTIF_CHAT -> onOff(state.notificationPrefs.chatMessages)
+        SettingKey.NOTIF_APPOINTMENT -> onOff(state.notificationPrefs.appointments)
+        SettingKey.NOTIF_HOUSEHOLD -> onOff(state.notificationPrefs.householdUpdates)
+    }
 }
 
 @Composable
