@@ -12,12 +12,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.homie.app.core.data.session.SessionRepository
+import com.homie.app.core.data.session.SessionState
 import com.homie.app.core.model.ListingStatus
+import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.CategoryType
+import com.homie.app.feature.identity.data.IdentityProfileRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import java.text.NumberFormat
 import java.util.Locale
+
+internal sealed interface AdminAccess {
+    data object SignedOut : AdminAccess
+    data object Forbidden : AdminAccess
+    data class Allowed(val adminUid: String) : AdminAccess
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeAdminAccess(
+    session: SessionRepository,
+    profileRepository: IdentityProfileRepository
+): Flow<AdminAccess> = session.state.flatMapLatest { s ->
+    val uid = (s as? SessionState.SignedIn)?.uid
+    if (uid == null) {
+        flowOf(AdminAccess.SignedOut)
+    } else {
+        profileRepository.observeUser(uid)
+            .map { user ->
+                if (user?.role == UserRole.ADMIN) AdminAccess.Allowed(uid) else AdminAccess.Forbidden
+            }
+            .catch { emit(AdminAccess.Forbidden) }
+    }
+}
+
+internal const val ADMIN_SIGNED_OUT_MESSAGE = "Vui lòng đăng nhập bằng tài khoản quản trị."
+internal const val ADMIN_FORBIDDEN_MESSAGE = "Bạn không có quyền truy cập trang quản trị."
 
 internal fun formatAdminVnd(amountVnd: Long): String {
     val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"))

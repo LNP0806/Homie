@@ -1,7 +1,9 @@
 package com.homie.app.feature.admin.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,23 +31,30 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +64,7 @@ import com.homie.app.core.model.ListingStatus
 import com.homie.app.core.model.User
 import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationStatus
+import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
@@ -82,6 +93,12 @@ private sealed interface PendingAdminDelete {
     data class CategoryItem(val id: String, val name: String) : PendingAdminDelete
     data class TemplateItem(val id: String, val name: String) : PendingAdminDelete
 }
+
+private data class PendingRoleChange(
+    val uid: String,
+    val name: String,
+    val isCurrentlyAdmin: Boolean
+)
 
 @Composable
 fun AdminManagementScreen(
@@ -139,6 +156,7 @@ internal fun AdminManagementContent(
     onRetry: () -> Unit
 ) {
     var pendingDelete by remember { mutableStateOf<PendingAdminDelete?>(null) }
+    var pendingRoleChange by remember { mutableStateOf<PendingRoleChange?>(null) }
 
     HomieScaffold(
         title = "Quản trị hệ thống",
@@ -172,7 +190,13 @@ internal fun AdminManagementContent(
                             state = state,
                             onSearchQueryChange = onSearchQueryChange,
                             onSelectUserStatus = onSelectUserStatus,
-                            onToggleRole = onToggleUserRole,
+                            onRequestToggleRole = { user ->
+                                pendingRoleChange = PendingRoleChange(
+                                    uid = user.uid,
+                                    name = user.displayName.ifBlank { user.email },
+                                    isCurrentlyAdmin = user.role == UserRole.ADMIN
+                                )
+                            },
                             onToggleVisibility = onToggleUserVisibility,
                             onRequestDeleteUser = { user ->
                                 pendingDelete = PendingAdminDelete.UserItem(user.uid, user.displayName)
@@ -208,10 +232,31 @@ internal fun AdminManagementContent(
 
                 ManagementDialogs(
                     dialog = state.activeDialog,
+                    isSubmitting = state.isSubmitting,
                     onDismiss = onDismissDialog,
                     onAddCategory = onAddCategory,
                     onAddTemplate = onAddTemplate
                 )
+
+                pendingRoleChange?.let { target ->
+                    val title = if (target.isCurrentlyAdmin) "Hạ quyền quản trị?" else "Cấp quyền quản trị?"
+                    val message = if (target.isCurrentlyAdmin) {
+                        "\"${target.name}\" sẽ trở về quyền người dùng thông thường."
+                    } else {
+                        "\"${target.name}\" sẽ có toàn quyền quản trị hệ thống."
+                    }
+                    HomieConfirmDialog(
+                        title = title,
+                        message = message,
+                        confirmLabel = if (target.isCurrentlyAdmin) "Hạ quyền" else "Cấp Admin",
+                        isDestructive = target.isCurrentlyAdmin,
+                        onConfirm = {
+                            onToggleUserRole(target.uid)
+                            pendingRoleChange = null
+                        },
+                        onDismiss = { pendingRoleChange = null }
+                    )
+                }
 
                 pendingDelete?.let { target ->
                     val (title, message) = when (target) {
@@ -247,7 +292,7 @@ private fun UsersTab(
     state: AdminManagementUiState,
     onSearchQueryChange: (String) -> Unit,
     onSelectUserStatus: (String?) -> Unit,
-    onToggleRole: (String) -> Unit,
+    onRequestToggleRole: (User) -> Unit,
     onToggleVisibility: (String) -> Unit,
     onRequestDeleteUser: (User) -> Unit
 ) {
@@ -264,7 +309,7 @@ private fun UsersTab(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (state.searchQuery.isNotBlank()) {
+                trailingIcon = if (state.searchQuery.isNotEmpty()) {
                     {
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Xoá tìm kiếm")
@@ -289,6 +334,7 @@ private fun UsersTab(
                 listOf(
                     VerificationStatus.VERIFIED,
                     VerificationStatus.PENDING,
+                    VerificationStatus.REJECTED,
                     VerificationStatus.UNVERIFIED
                 ).forEach { st ->
                     item {
@@ -301,12 +347,20 @@ private fun UsersTab(
                 }
             }
         }
+        if (state.filteredUsers.isEmpty()) {
+            item {
+                EmptyState("Không tìm thấy người dùng phù hợp.")
+            }
+        }
         items(state.filteredUsers, key = { it.uid }) { user ->
+            val isSelf = user.uid == state.currentUserId
             val isAdmin = user.role == UserRole.ADMIN
+            val actionsEnabled = !isSelf && !state.isSubmitting
             val (pillBg, pillFg) = when {
                 isAdmin -> scheme.primaryContainer to scheme.onPrimaryContainer
                 user.verificationStatus == VerificationStatus.VERIFIED -> tokens.successContainer to tokens.onSuccessContainer
                 user.verificationStatus == VerificationStatus.PENDING -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+                user.verificationStatus == VerificationStatus.REJECTED -> scheme.errorContainer to scheme.onErrorContainer
                 else -> scheme.surfaceVariant to scheme.onSurfaceVariant
             }
             HomieGlassCard(
@@ -328,7 +382,7 @@ private fun UsersTab(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = user.displayName,
+                                text = if (isSelf) "${user.displayName} (Bạn)" else user.displayName,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -355,7 +409,9 @@ private fun UsersTab(
                     ) {
                         HomieGlassButton(
                             text = if (isAdmin) "Hạ quyền User" else "Cấp Admin",
-                            onClick = { onToggleRole(user.uid) },
+                            onClick = { onRequestToggleRole(user) },
+                            modifier = Modifier.alpha(if (actionsEnabled) 1f else 0.45f),
+                            enabled = actionsEnabled,
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.AdminPanelSettings,
@@ -364,9 +420,10 @@ private fun UsersTab(
                                 )
                             }
                         )
-                        HomieIconGlassButton(
+                        AdminIconGlassButton(
                             onClick = { onToggleVisibility(user.uid) },
                             contentDescription = if (user.isProfileVisible) "Ẩn hồ sơ" else "Hiện hồ sơ",
+                            enabled = actionsEnabled,
                             size = 44.dp
                         ) {
                             Icon(
@@ -377,16 +434,17 @@ private fun UsersTab(
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        HomieIconGlassButton(
+                        AdminIconGlassButton(
                             onClick = { onRequestDeleteUser(user) },
                             contentDescription = "Xoá tài khoản",
+                            enabled = actionsEnabled,
                             size = 44.dp
                         ) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = scheme.error
+                                tint = if (isSelf) scheme.onSurfaceVariant.copy(alpha = 0.38f) else scheme.error
                             )
                         }
                     }
@@ -418,7 +476,7 @@ private fun ListingsTab(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (state.searchQuery.isNotBlank()) {
+                trailingIcon = if (state.searchQuery.isNotEmpty()) {
                     {
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Xoá tìm kiếm")
@@ -455,7 +513,12 @@ private fun ListingsTab(
                         onClick = { onSelectListingStatus(null) }
                     )
                 }
-                listOf(ListingStatus.ACTIVE, ListingStatus.HIDDEN, ListingStatus.MATCHED).forEach { st ->
+                listOf(
+                    ListingStatus.ACTIVE,
+                    ListingStatus.HIDDEN,
+                    ListingStatus.MATCHED,
+                    ListingStatus.DRAFT
+                ).forEach { st ->
                     item {
                         HomieFilterChip(
                             label = listingStatusLabel(st),
@@ -466,11 +529,17 @@ private fun ListingsTab(
                 }
             }
         }
+        if (state.filteredListings.isEmpty()) {
+            item {
+                EmptyState("Không tìm thấy tin đăng phù hợp.")
+            }
+        }
         items(state.filteredListings, key = { it.id }) { listing ->
             val (stBg, stFg) = when (listing.status) {
                 ListingStatus.ACTIVE -> tokens.successContainer to tokens.onSuccessContainer
                 ListingStatus.HIDDEN -> scheme.errorContainer to scheme.onErrorContainer
-                else -> scheme.secondaryContainer to scheme.onSecondaryContainer
+                ListingStatus.MATCHED -> scheme.primaryContainer to scheme.onPrimaryContainer
+                else -> scheme.surfaceVariant to scheme.onSurfaceVariant
             }
             HomieGlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -537,6 +606,8 @@ private fun ListingsTab(
                         HomieGlassButton(
                             text = if (listing.status == ListingStatus.HIDDEN) "Hiện lại" else "Ẩn tin",
                             onClick = { onToggleHidden(listing.id, listing.status) },
+                            modifier = Modifier.alpha(if (!state.isSubmitting) 1f else 0.45f),
+                            enabled = !state.isSubmitting,
                             leadingIcon = {
                                 Icon(
                                     imageVector = if (listing.status == ListingStatus.HIDDEN) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
@@ -546,9 +617,10 @@ private fun ListingsTab(
                             }
                         )
                         Spacer(Modifier.weight(1f))
-                        HomieIconGlassButton(
+                        AdminIconGlassButton(
                             onClick = { onRequestDeleteListing(listing) },
                             contentDescription = "Xoá tin",
+                            enabled = !state.isSubmitting,
                             size = 44.dp
                         ) {
                             Icon(
@@ -675,6 +747,7 @@ private fun ConfigTab(
 @Composable
 private fun ManagementDialogs(
     dialog: ManagementDialog?,
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onAddCategory: (String, String) -> Unit,
     onAddTemplate: (String, String, String, String, String, String) -> Unit
@@ -714,7 +787,11 @@ private fun ManagementDialogs(
                     }
                 },
                 confirmButton = {
-                    HomieGradientButton(text = "Thêm", onClick = { onAddCategory(type, name) })
+                    HomieGradientButton(
+                        text = "Thêm",
+                        enabled = name.isNotBlank() && !isSubmitting,
+                        onClick = { onAddCategory(type, name) }
+                    )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
@@ -748,6 +825,7 @@ private fun ManagementDialogs(
                 confirmButton = {
                     HomieGradientButton(
                         text = "Lưu mẫu",
+                        enabled = name.isNotBlank() && !isSubmitting,
                         onClick = { onAddTemplate(name, desc, utility, quiet, guest, pet) }
                     )
                 },
@@ -756,6 +834,35 @@ private fun ManagementDialogs(
         }
 
         null -> Unit
+    }
+}
+
+@Composable
+private fun AdminIconGlassButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = 44.dp,
+    content: @Composable () -> Unit
+) {
+    val tokens = HomieTheme.tokens
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .size(size)
+            .alpha(if (enabled) 1f else 0.45f)
+            .semantics { this.contentDescription = contentDescription },
+        shape = CircleShape,
+        color = tokens.glassSurfaceElevated,
+        border = BorderStroke(1.dp, tokens.glassBorder)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                content()
+            }
+        }
     }
 }
 

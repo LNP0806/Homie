@@ -775,9 +775,11 @@ private fun rebuildOsmOverlays(
     }
 
     orderedClusters.forEach { cluster ->
-        val isSelected = cluster.isSingle && cluster.singleItem?.listing?.id == selectedId
-        val markerIcon = if (cluster.isSingle) {
-            val item = cluster.singleItem!!
+        val single = cluster.singleItem
+        val isSingleCluster = cluster.isSingle && single != null
+        val isSelected = isSingleCluster && single?.listing?.id == selectedId
+        val markerIcon = if (isSingleCluster && single != null) {
+            val item = single
             val priceText = ListingFormatters.formatMarkerPrice(item.listing.pricePerMonthVnd)
             val matchPct = item.compatibilityPercent
             val fullLabel = if (isSelected && item.compatibility != null) {
@@ -821,13 +823,13 @@ private fun rebuildOsmOverlays(
             position = GeoPoint(cluster.latitude, cluster.longitude)
             setAnchor(
                 Marker.ANCHOR_CENTER,
-                if (cluster.isSingle) Marker.ANCHOR_BOTTOM else Marker.ANCHOR_CENTER
+                if (isSingleCluster) Marker.ANCHOR_BOTTOM else Marker.ANCHOR_CENTER
             )
             icon = markerIcon
             infoWindow = null
             setOnMarkerClickListener { _, _ ->
-                if (cluster.isSingle) {
-                    onSelectListing(cluster.singleItem)
+                if (isSingleCluster && single != null) {
+                    onSelectListing(single)
                 } else {
                     onZoomIntoCluster(cluster.latitude, cluster.longitude)
                 }

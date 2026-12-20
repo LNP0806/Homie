@@ -102,4 +102,41 @@ class AutopilotCallMapperTest {
         val bad = AutopilotCallMapper.map(listOf(AutopilotCall("scroll", mapOf("direction" to "left")))) as PlanResult.Planned
         assertTrue(bad.steps.single() is AutopilotAction.Rejected)
     }
+
+    @Test
+    fun setSettingNeedsAValueThatFitsTheKey() {
+        fun plan(setting: String, value: String) =
+            AutopilotCallMapper.map(listOf(AutopilotCall("set_setting", mapOf("setting" to setting, "value" to value))))
+        assertEquals(
+            PlanResult.Planned(listOf(AutopilotAction.Screen(ScreenCommand.SetSetting(SettingKey.DARK_MODE, "off")))),
+            plan("dark_mode", "off")
+        )
+        assertEquals(
+            PlanResult.Planned(listOf(AutopilotAction.Screen(ScreenCommand.SetSetting(SettingKey.LANGUAGE, "en")))),
+            plan("language", "en")
+        )
+        assertTrue((plan("dark_mode", "en") as PlanResult.Planned).steps.single() is AutopilotAction.Rejected)
+        assertTrue((plan("language", "on") as PlanResult.Planned).steps.single() is AutopilotAction.Rejected)
+        assertTrue((plan("wifi", "on") as PlanResult.Planned).steps.single() is AutopilotAction.Rejected)
+    }
+
+    @Test
+    fun searchRoomsBuildsAFilterAndAnEmptySearchOnlyOpensTheScreen() {
+        val planned = AutopilotCallMapper.map(
+            listOf(AutopilotCall("search_rooms", mapOf("district" to "quan 5", "max_price_vnd" to "4000000", "room_type" to null)))
+        ) as PlanResult.Planned
+        val command = (planned.steps.single() as AutopilotAction.Screen).command as ScreenCommand.SearchRooms
+        assertEquals(listOf("Quận 5"), command.spec.districts)
+        assertEquals(4_000_000L, command.spec.maxPriceVnd)
+        val empty = AutopilotCallMapper.map(listOf(AutopilotCall("search_rooms", emptyMap()))) as PlanResult.Planned
+        assertEquals(HomieRoutes.SEARCH_FILTER, (empty.steps.single() as AutopilotAction.Navigate).route)
+    }
+
+    @Test
+    fun cannotDoBecomesAnUnsupportedStep() {
+        val planned = AutopilotCallMapper.map(
+            listOf(AutopilotCall("cannot_do", mapOf("what" to "đổi tên hiển thị")))
+        ) as PlanResult.Planned
+        assertEquals(AutopilotAction.Unsupported("đổi tên hiển thị"), planned.steps.single())
+    }
 }

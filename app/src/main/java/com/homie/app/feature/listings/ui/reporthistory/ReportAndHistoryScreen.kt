@@ -66,9 +66,13 @@ import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.ui.common.ListingFormatters
+import com.homie.app.navigation.HomieRoutes
 
 @Composable
-fun ReportAndHistoryScreen(onBack: () -> Unit) {
+fun ReportAndHistoryScreen(
+    onBack: () -> Unit,
+    onNavigate: (String) -> Unit = {}
+) {
     val viewModel: ReportAndHistoryViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -83,6 +87,7 @@ fun ReportAndHistoryScreen(onBack: () -> Unit) {
     ReportAndHistoryContent(
         state = state,
         onBack = onBack,
+        onOpenListing = { id -> onNavigate(HomieRoutes.listingDetail(id)) },
         onSelectTab = viewModel::selectTab,
         onRemoveHistoryEntry = viewModel::removeHistoryEntry,
         onClearHistory = viewModel::clearHistory,
@@ -103,6 +108,7 @@ fun ReportAndHistoryScreen(onBack: () -> Unit) {
 internal fun ReportAndHistoryContent(
     state: ReportAndHistoryUiState,
     onBack: () -> Unit,
+    onOpenListing: (String) -> Unit = {},
     onSelectTab: (ReportHistoryTab) -> Unit,
     onRemoveHistoryEntry: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -164,6 +170,7 @@ internal fun ReportAndHistoryContent(
                 state.selectedTab == ReportHistoryTab.VIEW_HISTORY -> {
                     ViewHistoryTabContent(
                         items = state.historyItems,
+                        onOpenListing = onOpenListing,
                         onRemoveEntry = onRemoveHistoryEntry,
                         onReportItem = { listingId ->
                             onSelectListingToReport(listingId)
@@ -205,6 +212,7 @@ internal fun ReportAndHistoryContent(
 @Composable
 private fun ViewHistoryTabContent(
     items: List<ViewHistoryItem>,
+    onOpenListing: (String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onReportItem: (String) -> Unit
 ) {
@@ -219,7 +227,10 @@ private fun ViewHistoryTabContent(
     ) {
         items(items, key = { it.listing.id }) { entry ->
             val listing = entry.listing
-            HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
+            HomieGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenListing(listing.id) }
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (listing.aiScamFlagged) {
                         HomieScamWarningBanner(reason = listing.aiScamReason)
@@ -408,7 +419,7 @@ private fun ReportListingTabContent(
                                     HomieIconGlassButton(
                                         onClick = { onRemoveEvidence(uri) },
                                         contentDescription = "Xóa",
-                                        size = 24.dp,
+                                        size = 28.dp,
                                         darkOverlay = true,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)

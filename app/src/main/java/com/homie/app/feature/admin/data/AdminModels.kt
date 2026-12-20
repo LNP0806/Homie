@@ -1,5 +1,7 @@
 package com.homie.app.feature.admin.data
 
+import com.google.firebase.firestore.PropertyName
+
 enum class TimeRangeFilter(val label: String, val days: Int) {
     DAY("Hôm nay", 1),
     WEEK("7 ngày", 7),
@@ -52,7 +54,7 @@ data class AdminCategory(
     val id: String = "",
     val type: String = CategoryType.AMENITY,
     val name: String = "",
-    val isActive: Boolean = true
+    @get:PropertyName("isActive") @set:PropertyName("isActive") var isActive: Boolean = true
 )
 
 data class AdminAgreementTemplate(

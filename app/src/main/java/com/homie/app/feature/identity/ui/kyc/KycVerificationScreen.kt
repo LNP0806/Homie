@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.designsystem.HomieGlassButton
@@ -419,7 +420,15 @@ internal fun KycVerificationContent(
             }
 
             HomieGradientButton(
-                text = if (state.isSubmitting) "Đang tải ảnh & gửi hồ sơ..." else "Gửi hồ sơ xác minh (eKYC)",
+                text = if (state.isSubmitting) {
+                    "Đang tải ảnh & gửi hồ sơ..."
+                } else {
+                    when (state.currentStatus) {
+                        VerificationStatus.PENDING -> "Đang chờ Admin duyệt hồ sơ KYC"
+                        VerificationStatus.VERIFIED -> "Tài khoản đã được xác minh KYC"
+                        else -> "Gửi hồ sơ xác minh (eKYC)"
+                    }
+                },
                 onClick = onSubmit,
                 enabled = state.canSubmit,
                 loading = state.isSubmitting,

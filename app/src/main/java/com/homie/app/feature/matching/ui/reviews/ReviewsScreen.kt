@@ -161,6 +161,7 @@ private fun Review.ratingFor(criterion: ReviewCriterion): Int = when (criterion)
 /** Overall score first, then one bar per criterion, so strengths and weak spots read at a glance. */
 @Composable
 private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
+    if (reviews.isEmpty()) return
     val overall = average ?: reviews.map { it.review.overallRating() }.average()
     HomieGlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -195,7 +196,7 @@ private fun RatingSummary(reviews: List<ReviewItem>, average: Double?) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     LinearProgressIndicator(
-                        progress = { (value / 5).toFloat() },
+                        progress = { (value / 5.0).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.tertiary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -298,43 +299,49 @@ private fun WriteReviewDialog(
                             )
                         }
                     }
-                }
-                ReviewCriterion.entries.forEach { criterion ->
-                    // Label on its own line: label + 5 x 48dp stars overflow the dialog width for long labels.
-                    Column {
-                        Text(criterion.label, style = MaterialTheme.typography.bodyMedium)
-                        Row {
-                            val selected = form.ratings[criterion] ?: 0
-                            (1..5).forEach { star ->
-                                IconButton(onClick = { onRate(criterion, star) }) {
-                                    Icon(
-                                        imageVector = if (star <= selected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                        contentDescription = "${criterion.label} $star sao",
-                                        tint = if (star <= selected) {
-                                            MaterialTheme.colorScheme.tertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
+                    ReviewCriterion.entries.forEach { criterion ->
+                        Column {
+                            Text(criterion.label, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val selected = form.ratings[criterion] ?: 0
+                                (1..5).forEach { star ->
+                                    IconButton(
+                                        onClick = { onRate(criterion, star) },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (star <= selected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                            contentDescription = "${criterion.label} $star sao",
+                                            tint = if (star <= selected) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                    HomieGlassTextField(
+                        value = form.comment,
+                        onValueChange = onCommentChange,
+                        label = "Nhận xét (tuỳ chọn)",
+                        singleLine = false,
+                        minLines = 2
+                    )
                 }
-                HomieGlassTextField(
-                    value = form.comment,
-                    onValueChange = onCommentChange,
-                    label = "Nhận xét (tuỳ chọn)",
-                    singleLine = false,
-                    minLines = 2
-                )
                 form.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
-            HomieGradientButton(text = "Gửi", onClick = onSubmit, enabled = form.canSubmit)
+            HomieGradientButton(
+                text = "Gửi",
+                onClick = onSubmit,
+                enabled = state.partners.isNotEmpty() && form.canSubmit
+            )
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )

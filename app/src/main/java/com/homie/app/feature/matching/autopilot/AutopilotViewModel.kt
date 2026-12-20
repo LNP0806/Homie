@@ -10,7 +10,7 @@ import javax.inject.Inject
 
 /** Owns the [AutopilotController] and the chat panel's open/collapsed state; the host binds itself through [bindHost]. */
 @HiltViewModel
-class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewModel() {
+class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner, gateway: RepositoryMatchingGateway) : ViewModel() {
 
     private var host: AutopilotHost? = null
 
@@ -26,7 +26,7 @@ class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewMo
 
     val bus = AutopilotCommandBus()
 
-    private val controller = AutopilotController(planner, viewModelScope, hostProxy, bus)
+    private val controller = AutopilotController(planner, viewModelScope, hostProxy, bus, gateway)
 
     val entries: StateFlow<List<ChatEntry>> = controller.entries
     val run: StateFlow<AutopilotRun> = controller.run
@@ -40,6 +40,16 @@ class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewMo
 
     fun bindHost(host: AutopilotHost) {
         this.host = host
+    }
+
+    fun unbindHost(host: AutopilotHost) {
+        if (this.host === host) this.host = null
+    }
+
+    fun reset() {
+        controller.reset()
+        _panelOpen.value = false
+        _collapsed.value = false
     }
 
     fun openPanel() {
@@ -65,5 +75,7 @@ class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewMo
     fun stop() = controller.stop()
     fun resume() = controller.resume()
     fun undo(entryId: Long) = controller.undo(entryId)
+    fun confirm(entryId: Long) = controller.confirm(entryId)
+    fun dismiss(entryId: Long) = controller.dismiss(entryId)
     fun onUserTouch(uptimeMillis: Long) = controller.onUserTouch(uptimeMillis)
 }

@@ -89,7 +89,7 @@ class GeminiRestAutopilotPlanner internal constructor(
             return JSONObject()
                 .put(
                     "systemInstruction",
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", AutopilotCatalog.SYSTEM_INSTRUCTION)))
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", AutopilotCatalog.systemInstruction())))
                 )
                 .put(
                     "contents",

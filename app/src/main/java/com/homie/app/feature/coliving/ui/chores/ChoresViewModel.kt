@@ -98,26 +98,40 @@ class ChoresViewModel @Inject constructor(
 
     fun dismissCompleteDialog() = local.update { it.copy(completingChore = null) }
 
+    private var inFlight = false
+
     fun createChore(title: String, dayOfWeek: Int, rotationOrder: List<String>) {
         val hid = uiState.value.household?.id ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val res = choreRepository.createChore(hid, title, dayOfWeek, rotationOrder)) {
-                is AppResult.Success -> local.update {
-                    it.copy(showCreateDialog = false, userMessage = "Đã thêm việc nhà ${res.data.title}")
+            try {
+                when (val res = choreRepository.createChore(hid, title, dayOfWeek, rotationOrder)) {
+                    is AppResult.Success -> local.update {
+                        it.copy(showCreateDialog = false, userMessage = "Đã thêm việc nhà ${res.data.title}")
+                    }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
                 }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            } finally {
+                inFlight = false
             }
         }
     }
 
     fun deleteChore(choreId: String) {
         val hid = uiState.value.household?.id ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val res = choreRepository.deleteChore(hid, choreId)) {
-                is AppResult.Success -> local.update { it.copy(userMessage = "Đã xoá việc nhà") }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            try {
+                when (val res = choreRepository.deleteChore(hid, choreId)) {
+                    is AppResult.Success -> local.update { it.copy(userMessage = "Đã xoá việc nhà") }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }
@@ -125,21 +139,27 @@ class ChoresViewModel @Inject constructor(
     fun completeChore(chore: Chore, proofImageUrl: String?) {
         val state = uiState.value
         val hid = state.household?.id ?: return
-        val completedBy = chore.assignedUserId.ifBlank { state.currentUserId }
+        val completedBy = state.currentUserId.ifBlank { session.currentUserIdOrNull().orEmpty() }
+        if (completedBy.isBlank() || inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val res = choreRepository.completeChore(hid, chore.id, completedBy, proofImageUrl)) {
-                is AppResult.Success -> {
-                    val nextName = state.members.firstOrNull { it.uid == res.data.assignedUserId }?.displayName
-                        ?: "thành viên kế tiếp"
-                    local.update {
-                        it.copy(
-                            completingChore = null,
-                            userMessage = "Đã hoàn thành! Lượt tiếp theo giao cho $nextName."
-                        )
+            try {
+                when (val res = choreRepository.completeChore(hid, chore.id, completedBy, proofImageUrl)) {
+                    is AppResult.Success -> {
+                        val nextName = state.members.firstOrNull { it.uid == res.data.assignedUserId }?.displayName
+                            ?: "thành viên kế tiếp"
+                        local.update {
+                            it.copy(
+                                completingChore = null,
+                                userMessage = "Đã hoàn thành! Lượt tiếp theo giao cho $nextName."
+                            )
+                        }
                     }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
                 }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            } finally {
+                inFlight = false
             }
         }
     }

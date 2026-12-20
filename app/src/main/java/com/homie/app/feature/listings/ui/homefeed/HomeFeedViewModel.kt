@@ -52,7 +52,7 @@ class HomeFeedViewModel @Inject constructor(
     private val controls = MutableStateFlow(LocalControls())
     private val reloadTrigger = MutableStateFlow(0)
 
-    private val listingsBundleFlow = combine(
+    private fun observeListingsBundle() = combine(
         listingRepository.observeActiveListings(),
         userDirectoryRepository.observeUsers(),
         userDirectoryRepository.observeLifestyleProfiles()
@@ -63,51 +63,51 @@ class HomeFeedViewModel @Inject constructor(
     val uiState: StateFlow<HomeFeedUiState> =
         combine(session.userIdFlow(), reloadTrigger) { uid, _ -> uid }
             .flatMapLatest { uid ->
-                val savedFlow = if (uid == null) {
-                    flowOf(emptyList())
+                if (uid == null) {
+                    flowOf(HomeFeedUiState(isLoading = false))
                 } else {
-                    savedListingRepository.observeSavedListings(uid)
-                }
-                combine(
-                    listingsBundleFlow,
-                    savedFlow,
-                    sessionBridge.activeFilter,
-                    controls
-                ) { bundle, saved, activeFilter, local ->
-                    val (listings, users, profiles) = bundle
-                    val enriched = ListingMetaEnricher.enrichList(
-                        listings = listings,
-                        currentUserId = uid,
-                        usersById = users,
-                        profilesById = profiles,
-                        savedListings = saved,
-                        anchorLat = activeFilter.centerLat,
-                        anchorLng = activeFilter.centerLng
-                    )
-                    val mergedCriteria = buildMergedCriteria(activeFilter, local)
-                    val ranked = ListingRanker.filterAndRank(enriched, mergedCriteria)
-                    val visible = ranked.take(local.pageLimit)
+                    combine(
+                        observeListingsBundle(),
+                        savedListingRepository.observeSavedListings(uid),
+                        sessionBridge.activeFilter,
+                        controls
+                    ) { bundle, saved, activeFilter, local ->
+                        val (listings, users, profiles) = bundle
+                        val enriched = ListingMetaEnricher.enrichList(
+                            listings = listings,
+                            currentUserId = uid,
+                            usersById = users,
+                            profilesById = profiles,
+                            savedListings = saved,
+                            anchorLat = activeFilter.centerLat,
+                            anchorLng = activeFilter.centerLng
+                        )
+                        val mergedCriteria = buildMergedCriteria(activeFilter, local)
+                        val ranked = ListingRanker.filterAndRank(enriched, mergedCriteria)
+                        val visible = ranked.take(local.pageLimit)
 
-                    HomeFeedUiState(
-                        isLoading = false,
-                        isRefreshing = local.isRefreshing,
-                        selectedType = local.selectedType,
-                        quickPrice = local.quickPrice,
-                        selectedDistrict = local.selectedDistrict,
-                        selectedGender = local.selectedGender,
-                        hasAdvancedFilter = activeFilter.isAdvancedActive,
-                        visibleItems = visible,
-                        totalMatchedCount = ranked.size,
-                        canLoadMore = visible.size < ranked.size,
-                        userMessage = local.userMessage
-                    )
-                }.catch { err ->
-                    emit(
                         HomeFeedUiState(
                             isLoading = false,
-                            errorMessage = err.message ?: "Không tải được bảng tin"
+                            isRefreshing = local.isRefreshing,
+                            selectedType = local.selectedType,
+                            quickPrice = local.quickPrice,
+                            selectedDistrict = local.selectedDistrict,
+                            selectedGender = local.selectedGender,
+                            activeSortBy = activeFilter.sortBy,
+                            hasAdvancedFilter = activeFilter.isAdvancedActive,
+                            visibleItems = visible,
+                            totalMatchedCount = ranked.size,
+                            canLoadMore = visible.size < ranked.size,
+                            userMessage = local.userMessage
                         )
-                    )
+                    }.catch { err ->
+                        emit(
+                            HomeFeedUiState(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Không tải được bảng tin"
+                            )
+                        )
+                    }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeFeedUiState())

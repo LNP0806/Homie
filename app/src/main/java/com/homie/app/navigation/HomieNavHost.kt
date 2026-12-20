@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,49 +92,72 @@ fun HomieApp(
     val bottomNavInset = if (showBottomBar) 96.dp else 0.dp
 
     val autopilot = hiltViewModel<AutopilotViewModel>()
+    val currentSignedIn by rememberUpdatedState(signedIn)
     val navigateTo: (String) -> Unit = { route ->
         // The AI assistant is the floating chat now: every entry that used to push its screen opens the panel instead.
         if (route == HomieRoutes.AI_ASSISTANT) {
-            autopilot.openPanel()
+            if (currentSignedIn) autopilot.openPanel()
         } else {
             val fromAuth = navController.currentDestination?.route == HomieRoutes.ONBOARDING_AUTH
-            navController.navigate(route) {
-                launchSingleTop = true
-                // Leaving the sign-in screen: back must never return to it while signed in.
-                if (fromAuth && route != HomieRoutes.ONBOARDING_AUTH) {
+            if (fromAuth && route == HomieRoutes.LIFESTYLE_QUIZ) {
+                // Place HOME_FEED as the root before pushing LIFESTYLE_QUIZ so back/skip always returns to the app.
+                navController.navigate(HomieRoutes.HOME_FEED) {
+                    launchSingleTop = true
                     popUpTo(HomieRoutes.ONBOARDING_AUTH) { inclusive = true }
+                }
+                navController.navigate(HomieRoutes.LIFESTYLE_QUIZ) {
+                    launchSingleTop = true
+                }
+            } else {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                    // Leaving the sign-in screen: back must never return to it while signed in.
+                    if (fromAuth && route != HomieRoutes.ONBOARDING_AUTH) {
+                        popUpTo(HomieRoutes.ONBOARDING_AUTH) { inclusive = true }
+                    }
                 }
             }
         }
     }
     val navigateTab: (String) -> Unit = { route ->
+        val popRootId = navController.graph.findNode(HomieRoutes.HOME_FEED)?.id
+            ?: navController.graph.findStartDestination().id
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
+            popUpTo(popRootId) {
                 saveState = true
             }
             launchSingleTop = true
             restoreState = true
         }
     }
-    // Only SignedIn -> SignedOut resets the stack; SignedOut -> SignedIn is left to the sign-in screen so sign-up can continue to the quiz.
+    // Reset stack & clear autopilot whenever signed out (including process-death restore onto an auth route).
     var wasSignedIn by remember { mutableStateOf(signedIn) }
-    LaunchedEffect(signedIn) {
-        if (wasSignedIn && !signedIn) {
-            // Pop to the bottom-most screen, inclusive: popUpTo(0) would also pop the graph and finish the activity.
-            val bottom = navController.currentBackStack.value.firstOrNull { it.destination !is NavGraph }
-            navController.navigate(HomieRoutes.ONBOARDING_AUTH) {
-                if (bottom != null) popUpTo(bottom.destination.id) { inclusive = true }
-                launchSingleTop = true
+    LaunchedEffect(signedIn, currentRoute) {
+        if (!signedIn) {
+            if (wasSignedIn) {
+                autopilot.reset()
+            }
+            if (currentRoute != null && currentRoute != HomieRoutes.ONBOARDING_AUTH) {
+                val bottom = navController.currentBackStack.value.firstOrNull { it.destination !is NavGraph }
+                navController.navigate(HomieRoutes.ONBOARDING_AUTH) {
+                    if (bottom != null) popUpTo(bottom.destination.id) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         }
         wasSignedIn = signedIn
     }
-    val navigateBack: () -> Unit = { navController.popBackStack() }
+    val navigateBack: () -> Unit = {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        }
+    }
     val goBack: () -> Boolean = { navController.previousBackStackEntry != null && navController.popBackStack() }
     val contentView = LocalView.current
-    SideEffect {
-        autopilot.bindHost(object : AutopilotHost {
+    DisposableEffect(autopilot, navController, contentView) {
+        val host = object : AutopilotHost {
             override fun navigate(route: String) {
+                if (!currentSignedIn) return
                 if (route in HomieRoutes.topLevelTabs) navigateTab(route) else navigateTo(route)
             }
 
@@ -146,13 +170,18 @@ fun HomieApp(
                 topAreaOnly = autopilot.panelOpen.value && !autopilot.collapsed.value,
                 onGesture = onGesture
             )
-        })
+        }
+        autopilot.bindHost(host)
+        onDispose { autopilot.unbindHost(host) }
     }
 
     val openCall: () -> Unit = {
-        if (navController.currentDestination?.route != HomieRoutes.CALL) navigateTo(HomieRoutes.CALL)
+        if (currentSignedIn && navController.currentDestination?.route != HomieRoutes.CALL) {
+            navigateTo(HomieRoutes.CALL)
+        }
     }
-    LaunchedEffect(Unit) { openCallRequests.collect { openCall() } }
+    val currentOpenCall by rememberUpdatedState(openCall)
+    LaunchedEffect(Unit) { openCallRequests.collect { currentOpenCall() } }
 
     CompositionLocalProvider(
         LocalAutopilotCommandBus provides autopilot.bus,
@@ -231,7 +260,7 @@ fun HomieApp(
                         MyAndSavedListingsScreen(onBack = navigateBack, onNavigate = navigateTo)
                     }
                     composable(HomieRoutes.REPORT_AND_HISTORY) {
-                        ReportAndHistoryScreen(onBack = navigateBack)
+                        ReportAndHistoryScreen(onBack = navigateBack, onNavigate = navigateTo)
                     }
 
                     // Module 3: Matching & Communication
@@ -265,7 +294,9 @@ fun HomieApp(
                     composable(HomieRoutes.CALL) {
                         CallScreen(
                             onClose = {
-                                if (navController.currentDestination?.route == HomieRoutes.CALL) {
+                                if (navController.currentDestination?.route == HomieRoutes.CALL &&
+                                    navController.previousBackStackEntry != null
+                                ) {
                                     navController.popBackStack()
                                 }
                             },
@@ -313,18 +344,20 @@ fun HomieApp(
                 }
 
                 // Autopilot AI robot & floating glass panel lifted cleanly above the Floating Capsule Nav
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomNavInset)
-                ) {
-                    AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
+                if (signedIn && currentRoute != HomieRoutes.CALL) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = bottomNavInset)
+                    ) {
+                        AutopilotLayer(viewModel = autopilot, showRobot = showBottomBar)
+                    }
                 }
 
                 // Bottom Chrome: ongoing-call pill + Floating Glass Capsule 5-tab Nav
                 Column(modifier = Modifier.align(Alignment.BottomCenter)) {
                     if (signedIn && currentRoute != HomieRoutes.CALL) {
-                        InCallBar(onReturn = openCall)
+                        InCallBar(onReturn = openCall, applyNavBarPadding = !showBottomBar)
                     }
                     if (showBottomBar) {
                         HomieFloatingCapsuleNav(

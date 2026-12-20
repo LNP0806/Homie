@@ -157,6 +157,7 @@ fun MatchesContent(
                         items = state.matches,
                         bottomPadding = listBottomPadding,
                         onOpenChat = onOpenChat,
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
                         onUnmatch = { unmatchTarget = it },
                         modifier = Modifier.weight(1f)
                     )
@@ -164,6 +165,7 @@ fun MatchesContent(
                         items = state.received,
                         emptyMessage = "Chưa có lời mời ghép đôi nào gửi tới bạn",
                         bottomPadding = listBottomPadding,
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
                         modifier = Modifier.weight(1f)
                     ) { item ->
                         if (item.request.status == RequestStatus.PENDING) {
@@ -181,6 +183,7 @@ fun MatchesContent(
                         items = state.sent,
                         emptyMessage = "Bạn chưa gửi lời mời ghép đôi nào",
                         bottomPadding = listBottomPadding,
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
                         modifier = Modifier.weight(1f)
                     ) { item ->
                         if (item.request.status == RequestStatus.PENDING) {
@@ -217,6 +220,7 @@ private fun MatchedList(
     items: List<MatchItem>,
     bottomPadding: Dp,
     onOpenChat: (String) -> Unit,
+    onOpenProfile: (String) -> Unit,
     onUnmatch: (MatchItem) -> Unit,
     modifier: Modifier
 ) {
@@ -322,6 +326,13 @@ private fun MatchedList(
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
+                                text = { Text("Xem hồ sơ") },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenProfile(item.otherUser.uid)
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Huỷ ghép") },
                                 onClick = {
                                     menuOpen = false
@@ -372,6 +383,7 @@ private fun RequestList(
     items: List<MatchRequestItem>,
     emptyMessage: String,
     bottomPadding: Dp,
+    onOpenProfile: (String) -> Unit,
     modifier: Modifier,
     actions: @Composable (MatchRequestItem) -> Unit
 ) {
@@ -390,6 +402,7 @@ private fun RequestList(
     ) {
         items(items, key = { it.request.id }) { item ->
             HomieGlassCard(
+                onClick = { onOpenProfile(item.otherUser.uid) },
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(14.dp)
             ) {

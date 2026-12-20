@@ -62,6 +62,17 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # The AI assistant and autopilot call Gemini with this AI Studio key; it ends up inside the tester APK.
+      - name: Write Gemini API key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" >> local.properties
+          else
+            echo "::warning::GEMINI_API_KEY secret not set: the APK ships without AI."
+          fi
+
       - name: Run unit tests & build debug APK
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
 

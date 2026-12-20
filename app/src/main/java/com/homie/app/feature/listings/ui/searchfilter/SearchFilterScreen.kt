@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,8 @@ import com.homie.app.feature.listings.model.ListingWithMeta
 import com.homie.app.feature.listings.model.SavedFilter
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingFormatters
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.SearchCommandHandler
 import com.homie.app.navigation.HomieRoutes
 import kotlin.math.roundToInt
 
@@ -73,6 +76,22 @@ import kotlin.math.roundToInt
 fun SearchFilterScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val viewModel: SearchFilterViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bus = LocalAutopilotCommandBus.current
+    // While composed, the chat autopilot may fill this filter through the view model.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.registerScreen(
+            owner,
+            HomieRoutes.SEARCH_FILTER,
+            SearchCommandHandler(
+                ready = { viewModel.uiState.value.let { !it.isLoading && it.errorMessage == null } },
+                criteria = { viewModel.uiState.value.criteria },
+                resultCount = { viewModel.uiState.value.matchingResults.size },
+                apply = viewModel::applyCriteria
+            )
+        )
+        onDispose { bus?.unregisterScreen(owner) }
+    }
 
     SearchFilterContent(
         state = state,
@@ -317,14 +336,21 @@ internal fun SearchFilterContent(
 
                         HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val maxPriceLabel = if (c.maxPriceVnd >= ListingFilterCriteria.DEFAULT_MAX_PRICE_VND) {
+                                    "${ListingFormatters.formatVndCompact(ListingFilterCriteria.DEFAULT_MAX_PRICE_VND)}+"
+                                } else {
+                                    ListingFormatters.formatVndCompact(c.maxPriceVnd)
+                                }
+                                val sliderMin = (c.minPriceVnd / 1_000_000f).coerceIn(0f, 15f)
+                                val sliderMax = (c.maxPriceVnd / 1_000_000f).coerceIn(sliderMin, 15f)
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "Khoảng giá: ${ListingFormatters.formatVndCompact(c.minPriceVnd)} – ${ListingFormatters.formatVndCompact(c.maxPriceVnd)}",
+                                        text = "Khoảng giá: ${ListingFormatters.formatVndCompact(c.minPriceVnd)} – $maxPriceLabel",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     RangeSlider(
-                                        value = (c.minPriceVnd / 1_000_000f)..(c.maxPriceVnd / 1_000_000f),
+                                        value = sliderMin..sliderMax,
                                         onValueChange = { range ->
                                             val minVnd = (range.start * 2).roundToInt() * 500_000L
                                             val maxVnd = (range.endInclusive * 2).roundToInt() * 500_000L
@@ -537,8 +563,9 @@ internal fun SearchFilterContent(
             confirmButton = {
                 HomieGradientButton(
                     text = "Lưu",
+                    enabled = filterName.isNotBlank(),
                     onClick = {
-                        onSaveFilter(filterName)
+                        onSaveFilter(filterName.trim())
                         showSaveDialog = false
                     }
                 )

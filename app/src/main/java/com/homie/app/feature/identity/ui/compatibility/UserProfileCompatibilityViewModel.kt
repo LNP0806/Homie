@@ -2,7 +2,6 @@ package com.homie.app.feature.identity.ui.compatibility
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.data.session.SessionRepository
 import com.homie.app.core.di.DataSourceMode
 import com.homie.app.core.domain.AppResult
@@ -13,11 +12,14 @@ import com.homie.app.feature.identity.data.IdentityProfileRepository
 import com.homie.app.feature.identity.data.LifestyleProfileRepository
 import com.homie.app.feature.identity.data.PrivacyRepository
 import com.homie.app.feature.matching.data.MatchRepository
+import com.homie.app.feature.matching.data.RequestStatus
 import com.homie.app.feature.matching.data.SwipeAction
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -33,60 +35,99 @@ class UserProfileCompatibilityViewModel @Inject constructor(
     private val dataSourceMode: DataSourceMode
 ) : ViewModel() {
 
-    private val myUid: String
-        get() = sessionRepository.currentUserIdOrNull() ?: DEMO_USER_ID
+    private var loadJob: Job? = null
 
     private val _uiState = MutableStateFlow(UserProfileCompatibilityUiState())
     val uiState: StateFlow<UserProfileCompatibilityUiState> = _uiState.asStateFlow()
 
     fun load(userId: String) {
+        loadJob?.cancel()
+        val myUid = sessionRepository.currentUserIdOrNull()
+        if (myUid == null) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = "Vui lòng đăng nhập để xem hồ sơ tương thích."
+                )
+            }
+            return
+        }
         val resolvedId = resolveCompatibilityTarget(userId, myUid, dataSourceMode)
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            combine(
-                profileRepository.observeUser(myUid),
-                profileRepository.observeUser(resolvedId),
-                lifestyleRepository.observeProfile(myUid),
-                lifestyleRepository.observeProfile(resolvedId)
+            val profileQuadFlow = combine(
+                profileRepository.observeUser(myUid).catch { emit(null) },
+                profileRepository.observeUser(resolvedId).catch { emit(null) },
+                lifestyleRepository.observeProfile(myUid).catch { emit(null) },
+                lifestyleRepository.observeProfile(resolvedId).catch { emit(null) }
             ) { me, target, myProfile, targetProfile ->
                 Quad(me, target, myProfile, targetProfile)
-            }.collect { (me, target, myProfile, targetProfile) ->
-                if (target == null) {
+            }
+            val relationTripleFlow = combine(
+                matchRepository.matches(myUid).catch { emit(emptyList()) },
+                matchRepository.sentRequests(myUid).catch { emit(emptyList()) },
+                privacyRepository.observeBlockedUsers(myUid).catch { emit(emptyList()) }
+            ) { matches, sent, blocked ->
+                val isMatched = matches.any { it.otherUser.uid == resolvedId }
+                val hasPendingSent = sent.any {
+                    it.otherUser.uid == resolvedId && it.request.status == RequestStatus.PENDING
+                }
+                val isBlocked = blocked.any { it.blockedUserId == resolvedId }
+                Triple(isMatched, hasPendingSent, isBlocked)
+            }
+            combine(profileQuadFlow, relationTripleFlow) { quad, rel -> quad to rel }
+                .catch { err ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Không tìm thấy hồ sơ người dùng ($resolvedId)"
+                            errorMessage = err.message ?: "Không tải được hồ sơ người dùng."
                         )
                     }
-                    return@collect
                 }
-                val profA = myProfile ?: LifestyleProfile(uid = myUid)
-                val profB = targetProfile ?: LifestyleProfile(uid = resolvedId)
-                val breakdown = CompatibilityCalculator.calculate(
-                    profileA = profA,
-                    profileB = profB,
-                    genderA = me?.gender?.ifBlank { "any" } ?: "any",
-                    genderB = target.gender.ifBlank { "any" }
-                )
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        targetUser = target,
-                        myProfile = profA,
-                        targetProfile = profB,
-                        breakdown = breakdown,
-                        explanationText = buildExplanation(target.displayName, breakdown),
-                        errorMessage = null,
-                        isOwnProfile = target.uid == myUid
+                .collect { (quad, rel) ->
+                    val (me, target, myProfile, targetProfile) = quad
+                    val (isMatched, hasPendingSent, isBlocked) = rel
+                    if (target == null) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Không tìm thấy hồ sơ người dùng ($resolvedId)"
+                            )
+                        }
+                        return@collect
+                    }
+                    val profA = myProfile ?: LifestyleProfile(uid = myUid)
+                    val profB = targetProfile ?: LifestyleProfile(uid = resolvedId)
+                    val breakdown = CompatibilityCalculator.calculate(
+                        profileA = profA,
+                        profileB = profB,
+                        genderA = me?.gender?.ifBlank { "any" } ?: "any",
+                        genderB = target.gender.ifBlank { "any" }
                     )
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            targetUser = target,
+                            myProfile = profA,
+                            targetProfile = profB,
+                            breakdown = breakdown,
+                            explanationText = buildExplanation(target.displayName.ifBlank { "người dùng này" }, breakdown),
+                            errorMessage = null,
+                            isOwnProfile = target.uid == myUid,
+                            isMatched = isMatched,
+                            isMatchRequestSent = it.isMatchRequestSent || hasPendingSent || isMatched,
+                            isBlocked = isBlocked
+                        )
+                    }
                 }
-            }
         }
     }
 
     fun sendMatchRequest() {
-        val target = _uiState.value.targetUser ?: return
-        if (_uiState.value.isOwnProfile || _uiState.value.isSubmittingAction) return
+        val myUid = sessionRepository.currentUserIdOrNull() ?: return
+        val state = _uiState.value
+        val target = state.targetUser ?: return
+        if (state.isOwnProfile || state.isSubmittingAction || state.isBlocked || state.isMatched) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingAction = true) }
             when (val res = matchRepository.swipe(myUid, target.uid, SwipeAction.LIKE)) {
@@ -94,10 +135,11 @@ class UserProfileCompatibilityViewModel @Inject constructor(
                     it.copy(
                         isSubmittingAction = false,
                         isMatchRequestSent = true,
+                        isMatched = it.isMatched || res.data.matchCreated,
                         userMessage = if (res.data.matchCreated) {
-                            "Đã ghép đôi thành công với ${target.displayName}!"
+                            "Đã ghép đôi thành công với ${target.displayName.ifBlank { "người dùng này" }}!"
                         } else {
-                            "Đã gửi yêu cầu ghép tới ${target.displayName}"
+                            "Đã gửi yêu cầu ghép tới ${target.displayName.ifBlank { "người dùng này" }}"
                         }
                     )
                 }
@@ -110,12 +152,18 @@ class UserProfileCompatibilityViewModel @Inject constructor(
     }
 
     fun blockTargetUser(reason: String) {
+        val myUid = sessionRepository.currentUserIdOrNull() ?: return
         val target = _uiState.value.targetUser ?: return
         if (_uiState.value.isOwnProfile) return
+        val trimmed = reason.trim()
+        if (trimmed.isBlank()) {
+            _uiState.update { it.copy(userMessage = "Vui lòng nhập lý do chặn") }
+            return
+        }
         viewModelScope.launch {
-            when (val res = privacyRepository.blockUser(myUid, target.uid, target.displayName, reason)) {
+            when (val res = privacyRepository.blockUser(myUid, target.uid, target.displayName, trimmed)) {
                 is AppResult.Success -> _uiState.update {
-                    it.copy(userMessage = "Đã chặn ${target.displayName}")
+                    it.copy(isBlocked = true, userMessage = "Đã chặn ${target.displayName.ifBlank { "người dùng" }}")
                 }
                 is AppResult.Error -> _uiState.update {
                     it.copy(userMessage = res.message)
@@ -126,10 +174,16 @@ class UserProfileCompatibilityViewModel @Inject constructor(
     }
 
     fun reportTargetUser(reason: String, description: String) {
+        val myUid = sessionRepository.currentUserIdOrNull() ?: return
         val target = _uiState.value.targetUser ?: return
         if (_uiState.value.isOwnProfile) return
+        val trimmedReason = reason.trim()
+        if (trimmedReason.isBlank()) {
+            _uiState.update { it.copy(userMessage = "Vui lòng nhập lý do báo cáo") }
+            return
+        }
         viewModelScope.launch {
-            when (val res = privacyRepository.reportUser(myUid, target.uid, reason, description)) {
+            when (val res = privacyRepository.reportUser(myUid, target.uid, trimmedReason, description.trim())) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(userMessage = "Đã gửi báo cáo vi phạm cho Admin xem xét")
                 }

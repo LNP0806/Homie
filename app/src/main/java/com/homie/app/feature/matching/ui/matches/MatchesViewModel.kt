@@ -70,11 +70,19 @@ class MatchesViewModel @Inject constructor(
 
     fun retry() = reload.update { it + 1 }
 
+    private var inFlight = false
+
     private fun execute(command: suspend (String) -> AppResult<*>) {
         val uid = session.currentUserIdOrNull() ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            val result = command(uid)
-            if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            try {
+                val result = command(uid)
+                if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            } finally {
+                inFlight = false
+            }
         }
     }
 }

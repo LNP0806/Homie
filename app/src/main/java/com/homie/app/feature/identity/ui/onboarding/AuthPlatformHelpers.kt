@@ -24,12 +24,23 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 internal fun normalizeVietnamPhone(raw: String): String {
-    val cleaned = raw.trim().replace(" ", "").replace("-", "")
-    return when {
+    val cleaned = raw.trim()
+        .replace(" ", "")
+        .replace("-", "")
+        .replace(".", "")
+        .replace("(", "")
+        .replace(")", "")
+    val normalized = when {
         cleaned.startsWith("+") -> cleaned
         cleaned.startsWith("0") && cleaned.length >= 9 -> "+84${cleaned.drop(1)}"
         cleaned.startsWith("84") && cleaned.length >= 10 -> "+$cleaned"
         else -> cleaned
+    }
+    val digits = normalized.removePrefix("+")
+    return if (normalized.startsWith("+") && digits.all { it.isDigit() } && digits.length in 10..14) {
+        normalized
+    } else {
+        ""
     }
 }
 

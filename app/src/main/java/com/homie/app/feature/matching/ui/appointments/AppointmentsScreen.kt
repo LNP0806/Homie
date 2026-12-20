@@ -387,11 +387,11 @@ private fun CreateAppointmentDialog(
                             )
                         }
                     }
+                    HomieGlassTextField(value = date, onValueChange = { date = it }, label = "Ngày (dd/MM/yyyy)")
+                    HomieGlassTextField(value = time, onValueChange = { time = it }, label = "Giờ (HH:mm)")
+                    HomieGlassTextField(value = location, onValueChange = { location = it }, label = "Địa điểm *", singleLine = false)
+                    HomieGlassTextField(value = note, onValueChange = { note = it }, label = "Ghi chú (tuỳ chọn)", singleLine = false)
                 }
-                HomieGlassTextField(value = date, onValueChange = { date = it }, label = "Ngày (dd/MM/yyyy)")
-                HomieGlassTextField(value = time, onValueChange = { time = it }, label = "Giờ (HH:mm)")
-                HomieGlassTextField(value = location, onValueChange = { location = it }, label = "Địa điểm", singleLine = false)
-                HomieGlassTextField(value = note, onValueChange = { note = it }, label = "Ghi chú (tuỳ chọn)", singleLine = false)
                 if (error != null) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -400,6 +400,7 @@ private fun CreateAppointmentDialog(
         confirmButton = {
             HomieGradientButton(
                 text = "Tạo",
+                enabled = partners.isNotEmpty(),
                 onClick = { onCreate(partnerId, date, time, location, note) }
             )
         },

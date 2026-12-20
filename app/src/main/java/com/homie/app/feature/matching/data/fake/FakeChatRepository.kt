@@ -74,6 +74,7 @@ class FakeChatRepository internal constructor(private val clock: () -> Long) : C
     override suspend fun recall(conversationId: String, messageId: String, userId: String): AppResult<Unit> {
         val message = state.value.messages[conversationId]?.firstOrNull { it.id == messageId }
             ?: return AppResult.Error("Không tìm thấy tin nhắn")
+        if (message.type == "call") return AppResult.Error("Không thể thu hồi nhật ký cuộc gọi")
         if (message.senderId != userId) return AppResult.Error("Chỉ thu hồi được tin nhắn của bạn")
         state.update { s ->
             val updated = s.messages[conversationId].orEmpty().map {

@@ -217,7 +217,9 @@ class StreamWebRtcEngine(private val context: Context) : WebRtcEngine {
         val track = videoTrack ?: return
         track.setEnabled(enabled)
         // Stopping the capture also turns the camera light off.
-        if (enabled) capturer?.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS) else capturer?.stopCapture()
+        runCatching {
+            if (enabled) capturer?.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS) else capturer?.stopCapture()
+        }
     }
 
     override fun flipCamera() {

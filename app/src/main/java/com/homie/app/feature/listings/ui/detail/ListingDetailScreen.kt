@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,9 +60,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -161,7 +166,7 @@ internal fun ListingDetailContent(
         onMessageShown = onMessageShown,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (item != null) {
+            if (item != null && item.listing.ownerId != state.currentUserId) {
                 Surface(
                     color = tokens.glassSurfaceElevated,
                     border = BorderStroke(1.dp, tokens.glassBorder),
@@ -190,7 +195,7 @@ internal fun ListingDetailContent(
                         HomieGradientButton(
                             text = "Nhắn tin",
                             onClick = { onMessageOwner(item.listing.ownerId) },
-                            enabled = item.listing.ownerId.isNotBlank() && item.listing.ownerId != state.currentUserId,
+                            enabled = item.listing.ownerId.isNotBlank(),
                             modifier = Modifier.weight(1.15f),
                             leadingIcon = {
                                 Icon(
@@ -742,11 +747,22 @@ private fun FullscreenImageDialog(
             val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { imageUrls.size })
             Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    var scale by remember(page) { mutableFloatStateOf(1f) }
                     HomieImage(
                         model = imageUrls[page],
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(page) {
+                                detectTransformGestures { _, _, zoom, _ ->
+                                    scale = (scale * zoom).coerceIn(1f, 3f)
+                                }
+                            }
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale
+                            )
                     )
                 }
                 HomieIconGlassButton(
@@ -783,8 +799,8 @@ private fun FullscreenImageDialog(
 private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
@@ -794,7 +810,9 @@ private fun DetailRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

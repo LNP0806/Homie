@@ -58,14 +58,22 @@ class SquadViewModel @Inject constructor(
 
     fun toggleMember(userId: String) = local.update { l -> l.copy(dialog = l.dialog?.toggled(userId)) }
 
+    private var inFlight = false
+
     fun create(name: String) {
         val uid = session.currentUserIdOrNull() ?: return
         val dialog = local.value.dialog ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val result = repository.create(uid, name, dialog.selectedIds)) {
-                is AppResult.Success -> local.update { it.copy(dialog = null, userMessage = "Đã tạo nhóm") }
-                is AppResult.Error -> local.update { it.copy(dialog = dialog.copy(error = result.message)) }
-                AppResult.Loading -> Unit
+            try {
+                when (val result = repository.create(uid, name, dialog.selectedIds)) {
+                    is AppResult.Success -> local.update { it.copy(dialog = null, userMessage = "Đã tạo nhóm") }
+                    is AppResult.Error -> local.update { l -> l.copy(dialog = l.dialog?.copy(error = result.message)) }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }
@@ -82,9 +90,15 @@ class SquadViewModel @Inject constructor(
 
     private fun execute(command: suspend (String) -> AppResult<*>) {
         val uid = session.currentUserIdOrNull() ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            val result = command(uid)
-            if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            try {
+                val result = command(uid)
+                if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            } finally {
+                inFlight = false
+            }
         }
     }
 }

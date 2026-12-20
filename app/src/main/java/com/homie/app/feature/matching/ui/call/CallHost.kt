@@ -1,5 +1,6 @@
 package com.homie.app.feature.matching.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.ui.theme.HomieTheme
-import com.homie.app.core.ui.theme.LocalBottomNavInset
 import com.homie.app.feature.matching.call.CallSession
 import com.homie.app.feature.matching.call.CallState
 import com.homie.app.feature.matching.call.formatDuration
@@ -79,6 +79,7 @@ fun IncomingCallScreen(
     session: CallSession,
     autoAnswer: Boolean = false
 ) {
+    BackHandler(enabled = true) { /* Prevent Back from popping underlying routes while ringing. */ }
     var wantVideo by remember { mutableStateOf(false) }
     val gate = rememberCallPermissionGate { result -> viewModel.accept(wantVideo && result.useCamera, result.notice) }
     LaunchedEffect(autoAnswer) {
@@ -98,7 +99,11 @@ fun IncomingCallScreen(
 
 /** Sleek Ocean Teal floating glass pill: "Đang trong cuộc gọi · 02:10 – Quay lại". */
 @Composable
-fun InCallBar(onReturn: () -> Unit, modifier: Modifier = Modifier) {
+fun InCallBar(
+    onReturn: () -> Unit,
+    modifier: Modifier = Modifier,
+    applyNavBarPadding: Boolean = true
+) {
     val viewModel: CallViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     if (!state.isRunning()) return
@@ -115,12 +120,11 @@ fun InCallBar(onReturn: () -> Unit, modifier: Modifier = Modifier) {
         else -> "Đang trong cuộc gọi · Quay lại"
     }
     val tokens = HomieTheme.tokens
-    val needsNavBarPadding = LocalBottomNavInset.current == 0.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (needsNavBarPadding) Modifier.navigationBarsPadding() else Modifier)
+            .then(if (applyNavBarPadding) Modifier.navigationBarsPadding() else Modifier)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {

@@ -60,14 +60,27 @@ class OnboardingAuthViewModel @Inject constructor(
     fun submitAuth(onSuccess: () -> Unit) {
         val state = _uiState.value
         if (state.isSubmitting) return
+        val email = state.email.trim()
+        val password = state.password
+        val displayName = state.displayName.trim()
+        val validationError = when {
+            state.authMode == AuthMode.REGISTER && displayName.isBlank() -> "Vui lòng nhập họ tên hiển thị"
+            email.isBlank() || !email.contains("@") || !email.contains(".") -> "Vui lòng nhập email hợp lệ"
+            password.length < 6 -> "Mật khẩu cần tối thiểu 6 ký tự"
+            else -> null
+        }
+        if (validationError != null) {
+            _uiState.update { it.copy(userMessage = validationError) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true) }
             val result = when (state.authMode) {
-                AuthMode.SIGN_IN -> authRepository.signInWithEmail(state.email, state.password)
+                AuthMode.SIGN_IN -> authRepository.signInWithEmail(email, password)
                 AuthMode.REGISTER -> authRepository.registerWithEmail(
-                    displayName = state.displayName,
-                    email = state.email,
-                    password = state.password
+                    displayName = displayName,
+                    email = email,
+                    password = password
                 )
             }
             when (result) {
@@ -109,7 +122,9 @@ class OnboardingAuthViewModel @Inject constructor(
                 }
                 val tokenResult = requestGoogleIdToken(activity)
                 val idToken = tokenResult.getOrElse { err ->
-                    _uiState.update { it.copy(isSubmitting = false, userMessage = err.message) }
+                    _uiState.update {
+                        it.copy(isSubmitting = false, userMessage = err.message ?: "Đăng nhập Google thất bại")
+                    }
                     return@launch
                 }
                 completeGoogleSignIn(idToken, onSuccess)
@@ -164,7 +179,10 @@ class OnboardingAuthViewModel @Inject constructor(
                 },
                 onAutoVerified = { credential ->
                     viewModelScope.launch {
-                        runCatching { firebaseAuth.signInWithCredential(credential).await() }
+                        runCatching {
+                            firebaseAuth.signInWithCredential(credential).await()
+                            authRepository.ensureCurrentUserDocument()
+                        }
                             .onSuccess {
                                 preferencesRepository.setOnboardingCompleted(true)
                                 _uiState.update {
@@ -180,7 +198,7 @@ class OnboardingAuthViewModel @Inject constructor(
                                 _uiState.update {
                                     it.copy(
                                         isSendingOtp = false,
-                                        userMessage = err.message ?: "Đăng nhập SĐT thất bại"
+                                        otpErrorMessage = err.message ?: "Đăng nhập SĐT thất bại"
                                     )
                                 }
                             }
@@ -231,10 +249,15 @@ class OnboardingAuthViewModel @Inject constructor(
     }
 
     fun sendPasswordReset(email: String) {
+        val trimmed = email.trim()
+        if (trimmed.isBlank() || !trimmed.contains("@")) {
+            _uiState.update { it.copy(userMessage = "Vui lòng nhập email hợp lệ để đặt lại mật khẩu") }
+            return
+        }
         viewModelScope.launch {
-            when (val res = authRepository.sendPasswordReset(email)) {
+            when (val res = authRepository.sendPasswordReset(trimmed)) {
                 is AppResult.Success -> _uiState.update {
-                    it.copy(userMessage = "Đã gửi email đặt lại mật khẩu tới $email")
+                    it.copy(userMessage = "Đã gửi email đặt lại mật khẩu tới $trimmed")
                 }
                 is AppResult.Error -> _uiState.update { it.copy(userMessage = res.message) }
                 AppResult.Loading -> Unit

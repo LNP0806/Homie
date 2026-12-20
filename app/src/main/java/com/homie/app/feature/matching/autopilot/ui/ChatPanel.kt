@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -59,13 +58,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homie.app.core.ui.designsystem.HomieGlassButton
+import com.homie.app.core.ui.designsystem.HomieGlassCard
 import com.homie.app.core.ui.designsystem.HomieGlassPill
+import com.homie.app.core.ui.designsystem.HomieGradientButton
 import com.homie.app.core.ui.designsystem.HomieIconGlassButton
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.matching.autopilot.AutopilotRun
 import com.homie.app.feature.matching.autopilot.AutopilotViewModel
 import com.homie.app.feature.matching.autopilot.ChatChip
 import com.homie.app.feature.matching.autopilot.ChatEntry
+import com.homie.app.feature.matching.autopilot.ConfirmState
 import com.homie.app.feature.matching.autopilot.RobotMood
 import kotlinx.coroutines.delay
 
@@ -119,6 +122,8 @@ fun BoxScope.AutopilotLayer(viewModel: AutopilotViewModel, showRobot: Boolean) {
             onStop = viewModel::stop,
             onResume = viewModel::resume,
             onUndo = viewModel::undo,
+            onConfirm = viewModel::confirm,
+            onDismiss = viewModel::dismiss,
             onCollapse = viewModel::collapse,
             onClose = viewModel::closePanel,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -207,6 +212,8 @@ private fun ChatPanel(
     onStop: () -> Unit,
     onResume: () -> Unit,
     onUndo: (Long) -> Unit,
+    onConfirm: (Long) -> Unit,
+    onDismiss: (Long) -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -237,7 +244,7 @@ private fun ChatPanel(
             .fillMaxWidth()
             .imePadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .fillMaxHeight(0.52f),
+            .heightIn(min = 240.dp, max = 380.dp),
         shape = RoundedCornerShape(26.dp),
         color = tokens.glassSurfaceElevated,
         border = BorderStroke(1.dp, tokens.glassBorder),
@@ -316,6 +323,11 @@ private fun ChatPanel(
                             step = entry,
                             canUndo = !run.isBusy,
                             onUndo = { onUndo(entry.id) }
+                        )
+                        is ChatEntry.Confirm -> ConfirmCard(
+                            card = entry,
+                            onConfirm = { onConfirm(entry.id) },
+                            onDismiss = { onDismiss(entry.id) }
                         )
                         is ChatEntry.Status -> Text(
                             text = entry.text,
@@ -456,6 +468,75 @@ private fun AssistantBubble(text: String, chips: List<ChatChip>, avatarMood: Rob
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmCard(
+    card: ChatEntry.Confirm,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val tokens = HomieTheme.tokens
+    val open = card.state == ConfirmState.PENDING || card.state == ConfirmState.FAILED
+    HomieGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 36.dp),
+        shape = RoundedCornerShape(18.dp),
+        elevated = true,
+        borderColor = tokens.glassBorder,
+        shadowElevation = if (tokens.isDark) 2.dp else 4.dp,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = card.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = card.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (card.note.isNotEmpty()) {
+                Text(
+                    text = card.note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (card.state == ConfirmState.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            if (card.state == ConfirmState.SENDING) {
+                Text(
+                    text = "Đang gửi…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (open) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HomieGradientButton(
+                        text = if (card.state == ConfirmState.FAILED) "Gửi lại" else "Gửi",
+                        onClick = onConfirm,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    HomieGlassButton(
+                        text = "Hủy",
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(14.dp)
+                    )
                 }
             }
         }

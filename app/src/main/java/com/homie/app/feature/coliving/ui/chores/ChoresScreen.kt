@@ -207,7 +207,11 @@ internal fun ChoresContent(
                                     item {
                                         HomieGlassCard(modifier = Modifier.fillMaxWidth()) {
                                             Text(
-                                                text = "Không có việc nhà nào được xếp vào ngày này.",
+                                                text = if (state.selectedDayOfWeek == null) {
+                                                    "Chưa có việc nhà nào được tạo trong phòng."
+                                                } else {
+                                                    "Không có việc nhà nào được xếp vào ngày này."
+                                                },
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -704,7 +708,8 @@ private fun CreateChoreDialog(
         confirmButton = {
             HomieGradientButton(
                 text = "Tạo",
-                onClick = { onConfirm(title, selectedDay, selectedOrder.toList()) }
+                enabled = title.isNotBlank() && selectedOrder.isNotEmpty(),
+                onClick = { onConfirm(title.trim(), selectedDay, selectedOrder.toList()) }
             )
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }

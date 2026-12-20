@@ -85,7 +85,12 @@ fun NotificationsScreen(
         onMarkAllAsRead = viewModel::markAllAsRead,
         onDelete = viewModel::delete,
         onDeleteAll = viewModel::deleteAll,
-        onOpenDeepLink = { route -> if (route != null) onNavigate(route) },
+        onOpenDeepLink = { route ->
+            val clean = route?.trim().orEmpty()
+            if (clean.isNotEmpty()) {
+                runCatching { onNavigate(clean) }
+            }
+        },
         onMessageShown = viewModel::onMessageShown
     )
 }
@@ -411,6 +416,7 @@ private fun categoryVisual(category: String): CategoryVisual = when (category) {
 }
 
 private fun formatRelativeTime(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "Vừa xong"
     val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
     val minutes = diffMs / 60_000L
     return when {

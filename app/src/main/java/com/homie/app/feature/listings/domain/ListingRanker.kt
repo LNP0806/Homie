@@ -19,8 +19,13 @@ object ListingRanker {
             .filter { item ->
                 val listing = item.listing
                 if (criteria.type != null && listing.type != criteria.type) return@filter false
+                val effectiveMaxPrice = if (criteria.maxPriceVnd >= ListingFilterCriteria.DEFAULT_MAX_PRICE_VND) {
+                    Long.MAX_VALUE
+                } else {
+                    criteria.maxPriceVnd
+                }
                 if (listing.pricePerMonthVnd < criteria.minPriceVnd ||
-                    listing.pricePerMonthVnd > criteria.maxPriceVnd
+                    listing.pricePerMonthVnd > effectiveMaxPrice
                 ) {
                     return@filter false
                 }

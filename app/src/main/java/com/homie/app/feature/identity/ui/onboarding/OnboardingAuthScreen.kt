@@ -318,7 +318,7 @@ internal fun OnboardingAuthContent(
                         HomieGradientButton(
                             text = "Gửi mã OTP",
                             onClick = { onRequestPhoneOtp(phone) },
-                            enabled = phone.length >= 9 && !state.isSendingOtp,
+                            enabled = phone.trim().count { it.isDigit() } >= 9 && !state.isSendingOtp,
                             loading = state.isSendingOtp,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -354,10 +354,7 @@ internal fun OnboardingAuthContent(
                         text = "Xác nhận OTP",
                         enabled = otp.length == 6 && !state.isSubmitting,
                         loading = state.isSubmitting,
-                        onClick = {
-                            onVerifyPhoneOtp(otp)
-                            showPhoneDialog = false
-                        }
+                        onClick = { onVerifyPhoneOtp(otp) }
                     )
                 }
             },

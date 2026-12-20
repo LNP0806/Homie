@@ -939,7 +939,7 @@ private fun PollItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { onVote(index) },
+                    .clickable(enabled = !isSelected) { onVote(index) },
                 shape = RoundedCornerShape(14.dp),
                 color = if (isSelected) {
                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -1020,6 +1020,8 @@ private fun BoardDialogs(
             var address by remember(household) { mutableStateOf(household.address) }
             var landlord by remember(household) { mutableStateOf(household.landlordContact) }
             var dueDay by remember(household) { mutableStateOf(household.rentDueDay.toString()) }
+            val parsedDay = dueDay.toIntOrNull()
+            val dayInvalid = parsedDay == null || parsedDay !in 1..31
             AlertDialog(
                 onDismissRequest = onDismiss,
                 shape = dialogShape,
@@ -1033,13 +1035,15 @@ private fun BoardDialogs(
                         HomieGlassTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = "Tên phòng",
+                            label = "Tên phòng *",
+                            isError = name.isBlank(),
                             singleLine = true
                         )
                         HomieGlassTextField(
                             value = address,
                             onValueChange = { address = it },
-                            label = "Địa chỉ",
+                            label = "Địa chỉ *",
+                            isError = address.isBlank(),
                             singleLine = false
                         )
                         HomieGlassTextField(
@@ -1050,8 +1054,10 @@ private fun BoardDialogs(
                         )
                         HomieGlassTextField(
                             value = dueDay,
-                            onValueChange = { dueDay = it.filter(Char::isDigit) },
-                            label = "Ngày đóng tiền (1-31)",
+                            onValueChange = { dueDay = it.filter(Char::isDigit).take(2) },
+                            label = "Ngày đóng tiền (1-31) *",
+                            isError = dayInvalid,
+                            supportingText = if (dayInvalid) "Nhập ngày từ 1 đến 31" else null,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
@@ -1060,7 +1066,8 @@ private fun BoardDialogs(
                 confirmButton = {
                     HomieGradientButton(
                         text = "Lưu",
-                        onClick = { onUpdateInfo(name, address, landlord, dueDay.toIntOrNull() ?: 5) }
+                        enabled = name.isNotBlank() && address.isNotBlank() && !dayInvalid,
+                        onClick = { onUpdateInfo(name.trim(), address.trim(), landlord.trim(), parsedDay ?: 1) }
                     )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
@@ -1083,7 +1090,13 @@ private fun BoardDialogs(
                         minLines = 2
                     )
                 },
-                confirmButton = { HomieGradientButton(text = "Ghim", onClick = { onAddRule(text) }) },
+                confirmButton = {
+                    HomieGradientButton(
+                        text = "Ghim",
+                        enabled = text.isNotBlank(),
+                        onClick = { onAddRule(text.trim()) }
+                    )
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -1104,7 +1117,13 @@ private fun BoardDialogs(
                         minLines = 3
                     )
                 },
-                confirmButton = { HomieGradientButton(text = "Đăng", onClick = { onAddNote(text) }) },
+                confirmButton = {
+                    HomieGradientButton(
+                        text = "Đăng",
+                        enabled = text.isNotBlank(),
+                        onClick = { onAddNote(text.trim()) }
+                    )
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -1136,7 +1155,13 @@ private fun BoardDialogs(
                         )
                     }
                 },
-                confirmButton = { HomieGradientButton(text = "Thêm", onClick = { onAddShoppingItem(name, qty) }) },
+                confirmButton = {
+                    HomieGradientButton(
+                        text = "Thêm",
+                        enabled = name.isNotBlank(),
+                        onClick = { onAddShoppingItem(name.trim(), qty.trim()) }
+                    )
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -1146,6 +1171,7 @@ private fun BoardDialogs(
             var opt1 by remember { mutableStateOf("") }
             var opt2 by remember { mutableStateOf("") }
             var opt3 by remember { mutableStateOf("") }
+            val validOpts = listOf(opt1, opt2, opt3).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             AlertDialog(
                 onDismissRequest = onDismiss,
                 shape = dialogShape,
@@ -1165,7 +1191,8 @@ private fun BoardDialogs(
                 confirmButton = {
                     HomieGradientButton(
                         text = "Tạo",
-                        onClick = { onCreatePoll(question, listOf(opt1, opt2, opt3)) }
+                        enabled = question.isNotBlank() && validOpts.size >= 2,
+                        onClick = { onCreatePoll(question.trim(), validOpts) }
                     )
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }

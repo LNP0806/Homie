@@ -77,4 +77,10 @@ describe('users: admin managing another user', () => {
     await assertSucceeds(updateDoc(doc(as(ADMIN), 'verifications/v1'),
       { status: 'verified', rejectionReason: '', reviewedByAdminId: ADMIN }));
   });
+
+  it('does not crash isAdmin() when caller has no users/{uid} document yet', async () => {
+    await seed(env, [['categories/c1', { id: 'c1', type: 'amenity', name: 'Wifi', isActive: true }]]);
+    await assertFails(setDoc(doc(as('ghost_user'), 'categories/c2'), { id: 'c2', type: 'amenity', name: 'A', isActive: true }));
+    await assertFails(updateDoc(doc(as('ghost_user'), 'categories/c1'), { name: 'Hacked' }));
+  });
 });

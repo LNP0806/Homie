@@ -183,41 +183,74 @@ class FirestoreAdminModerationRepository(
             val repRef = db.collection(FirestoreCollections.REPORTS).document(reportId)
             val report = repRef.get().await().toObject(Report::class.java)
                 ?: throw IllegalStateException("Không tìm thấy báo cáo")
+            if (action == ModerationAction.HIDE_LISTING && report.targetType != "listing") {
+                throw IllegalArgumentException("Chỉ áp dụng ẩn tin đăng cho báo cáo tin đăng")
+            }
             val newStatus = if (action == ModerationAction.DISMISS) "dismissed" else "resolved"
+            val cleanNote = note.trim()
             val logEntry = buildString {
                 append("[${action.label}] bởi $adminId")
-                if (note.isNotBlank()) append(": ${note.trim()}")
+                if (cleanNote.isNotEmpty()) append(": $cleanNote")
             }
-            val notifRef = db.collection(FirestoreCollections.NOTIFICATIONS).document()
+
+            val listingRef = if (report.targetType == "listing" && report.targetId.isNotBlank()) {
+                db.collection(FirestoreCollections.LISTINGS).document(report.targetId)
+            } else null
+            val listingSnap = if (listingRef != null && (action == ModerationAction.HIDE_LISTING || action == ModerationAction.WARN_USER)) {
+                listingRef.get().await()
+            } else null
+
+            val userRef = if (report.targetType == "user" && report.targetId.isNotBlank()) {
+                db.collection(FirestoreCollections.USERS).document(report.targetId)
+            } else null
+            val userExists = if (userRef != null && (action == ModerationAction.SUSPEND_USER || action == ModerationAction.BAN_USER)) {
+                userRef.get().await().exists()
+            } else false
+
+            val warnedUserId = if (action == ModerationAction.WARN_USER) {
+                when (report.targetType) {
+                    "user" -> report.targetId
+                    "listing" -> listingSnap?.getString("ownerId").orEmpty()
+                    else -> ""
+                }
+            } else ""
 
             db.runBatch { batch ->
                 batch.update(repRef, mapOf("status" to newStatus, "adminActionLog" to logEntry))
-                if (action == ModerationAction.HIDE_LISTING && report.targetType == "listing") {
-                    batch.update(
-                        db.collection(FirestoreCollections.LISTINGS).document(report.targetId),
-                        "status",
-                        ListingStatus.HIDDEN
-                    )
+                if (action == ModerationAction.HIDE_LISTING && listingRef != null && listingSnap?.exists() == true) {
+                    batch.update(listingRef, "status", ListingStatus.HIDDEN)
                 }
                 if ((action == ModerationAction.SUSPEND_USER || action == ModerationAction.BAN_USER) &&
-                    report.targetType == "user"
+                    userRef != null && userExists
                 ) {
-                    batch.update(
-                        db.collection(FirestoreCollections.USERS).document(report.targetId),
-                        "isProfileVisible",
-                        false
+                    batch.update(userRef, "isProfileVisible", false)
+                }
+                if (warnedUserId.isNotBlank()) {
+                    val warnRef = db.collection(FirestoreCollections.NOTIFICATIONS).document()
+                    batch.set(
+                        warnRef,
+                        AppNotification(
+                            id = warnRef.id,
+                            userId = warnedUserId,
+                            category = "system",
+                            title = "Cảnh cáo vi phạm từ quản trị viên",
+                            body = cleanNote.ifEmpty { "Nội dung hoặc tài khoản của bạn nhận cảnh cáo liên quan đến: ${report.reason}" }
+                        )
                     )
                 }
-                batch.set(
-                    notifRef,
-                    AppNotification(
-                        id = notifRef.id,
-                        userId = report.reporterId,
-                        category = "system",
-                        title = "Báo cáo vi phạm đã được xử lý",
-                        body = "Kết quả: ${action.label}"
+                if (report.reporterId.isNotBlank()) {
+                    val notifRef = db.collection(FirestoreCollections.NOTIFICATIONS).document()
+                    batch.set(
+                        notifRef,
+                        AppNotification(
+                            id = notifRef.id,
+                            userId = report.reporterId,
+                            category = "system",
+                            title = "Báo cáo vi phạm đã được xử lý",
+                            body = "Kết quả: ${action.label}"
+                        )
                     )
-                )
+                }
             }.await()
             Unit
         }

@@ -32,21 +32,28 @@ class CreateEditListingViewModel @Inject constructor(
 
     private var originalViewCount: Int = 0
     private var originalSaveCount: Int = 0
+    private var originalCreatedAt: Long = 0L
     private var existingActiveSnapshot: List<Listing> = emptyList()
 
     init {
         val editingId = sessionBridge.consumeEditingListingId()
-        viewModelScope.launch {
-            existingActiveSnapshot = listingRepository.observeActiveListings().firstOrNull().orEmpty()
-            if (editingId != null) {
-                loadForEdit(editingId)
+        if (session.currentUserIdOrNull() != null) {
+            viewModelScope.launch {
+                existingActiveSnapshot = runCatching {
+                    listingRepository.observeActiveListings().firstOrNull().orEmpty()
+                }.getOrDefault(emptyList())
+                if (editingId != null) {
+                    loadForEdit(editingId)
+                }
             }
         }
     }
 
     private suspend fun loadForEdit(listingId: String) {
         _uiState.update { it.copy(isLoading = true) }
-        val existing = listingRepository.observeListing(listingId).firstOrNull()
+        val existing = runCatching {
+            listingRepository.observeListing(listingId).firstOrNull()
+        }.getOrNull()
         if (existing == null) {
             _uiState.update {
                 it.copy(isLoading = false, userMessage = "Không tìm thấy tin đăng để chỉnh sửa")
@@ -55,6 +62,16 @@ class CreateEditListingViewModel @Inject constructor(
         }
         originalViewCount = existing.viewCount
         originalSaveCount = existing.saveCount
+        originalCreatedAt = existing.createdAt
+        val safeMaxOccupants = existing.maxOccupants.coerceIn(1, 8)
+        val safeCurrentOccupants = existing.currentOccupants.coerceIn(0, safeMaxOccupants)
+        val safeMinAge = existing.minAge.coerceIn(18, 40)
+        val safeMaxAge = existing.maxAge.coerceIn(safeMinAge, 40)
+        val areaStr = if (existing.areaSqm % 1.0 == 0.0) {
+            existing.areaSqm.toInt().toString()
+        } else {
+            existing.areaSqm.toString()
+        }
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -65,10 +82,10 @@ class CreateEditListingViewModel @Inject constructor(
                 description = existing.description,
                 priceText = existing.pricePerMonthVnd.toString(),
                 depositText = existing.depositVnd.toString(),
-                areaText = existing.areaSqm.toInt().toString(),
+                areaText = areaStr,
                 roomType = existing.roomType,
-                currentOccupants = existing.currentOccupants,
-                maxOccupants = existing.maxOccupants,
+                currentOccupants = safeCurrentOccupants,
+                maxOccupants = safeMaxOccupants,
                 selectedAmenities = existing.amenities,
                 imageUris = existing.imageUrls,
                 district = existing.district,
@@ -76,8 +93,8 @@ class CreateEditListingViewModel @Inject constructor(
                 latitude = existing.latitude,
                 longitude = existing.longitude,
                 preferredGender = existing.preferredGender,
-                minAge = existing.minAge,
-                maxAge = existing.maxAge
+                minAge = safeMinAge,
+                maxAge = safeMaxAge
             )
         }
     }
@@ -85,9 +102,23 @@ class CreateEditListingViewModel @Inject constructor(
     fun selectType(type: String) = _uiState.update { it.copy(type = type) }
     fun onTitleChange(value: String) = _uiState.update { it.copy(title = value) }
     fun onDescriptionChange(value: String) = _uiState.update { it.copy(description = value) }
-    fun onPriceChange(value: String) = _uiState.update { it.copy(priceText = value.filter(Char::isDigit)) }
-    fun onDepositChange(value: String) = _uiState.update { it.copy(depositText = value.filter(Char::isDigit)) }
-    fun onAreaChange(value: String) = _uiState.update { it.copy(areaText = value.filter(Char::isDigit)) }
+    fun onPriceChange(value: String) = _uiState.update { it.copy(priceText = value.filter(Char::isDigit).take(12)) }
+    fun onDepositChange(value: String) = _uiState.update { it.copy(depositText = value.filter(Char::isDigit).take(12)) }
+    fun onAreaChange(value: String) {
+        val cleaned = buildString {
+            var hasDot = false
+            value.forEach { ch ->
+                when {
+                    ch.isDigit() -> append(ch)
+                    (ch == '.' || ch == ',') && !hasDot && isNotEmpty() -> {
+                        hasDot = true
+                        append('.')
+                    }
+                }
+            }
+        }.take(6)
+        _uiState.update { it.copy(areaText = cleaned) }
+    }
     fun selectRoomType(roomType: String) = _uiState.update { it.copy(roomType = roomType) }
     fun selectDistrict(district: String) = _uiState.update { it.copy(district = district) }
     fun onAddressChange(value: String) = _uiState.update { it.copy(address = value) }
@@ -188,6 +219,7 @@ class CreateEditListingViewModel @Inject constructor(
             return
         }
         val snapshot = _uiState.value
+        if (snapshot.isSubmitting) return
         if (targetStatus == ListingStatus.ACTIVE) {
             val step2Error = validateStep(1, snapshot)
             if (step2Error != null) {
@@ -278,9 +310,9 @@ class CreateEditListingViewModel @Inject constructor(
             type = state.type,
             title = state.title.trim(),
             description = combinedDescription,
-            pricePerMonthVnd = (state.priceText.toLongOrNull() ?: 0L).coerceAtLeast(100_000L),
-            depositVnd = state.depositText.toLongOrNull() ?: 0L,
-            areaSqm = state.areaText.toDoubleOrNull() ?: 20.0,
+            pricePerMonthVnd = (state.priceText.toLongOrNull() ?: 0L).coerceAtLeast(0L),
+            depositVnd = (state.depositText.toLongOrNull() ?: 0L).coerceAtLeast(0L),
+            areaSqm = (state.areaText.toDoubleOrNull() ?: 20.0).coerceAtLeast(1.0),
             roomType = state.roomType,
             currentOccupants = state.currentOccupants,
             maxOccupants = state.maxOccupants,
@@ -295,7 +327,8 @@ class CreateEditListingViewModel @Inject constructor(
             maxAge = state.maxAge,
             status = status,
             viewCount = originalViewCount,
-            saveCount = originalSaveCount
+            saveCount = originalSaveCount,
+            createdAt = if (state.isEditMode && originalCreatedAt > 0L) originalCreatedAt else System.currentTimeMillis()
         )
     }
 }

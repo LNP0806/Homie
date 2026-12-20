@@ -26,6 +26,7 @@ interface IdentityAuthRepository {
     suspend fun registerWithEmail(displayName: String, email: String, password: String): AppResult<String>
     suspend fun signInWithGoogleIdToken(idToken: String): AppResult<String>
     suspend fun signInWithPhoneOtp(verificationId: String, smsCode: String): AppResult<String>
+    suspend fun ensureCurrentUserDocument(): AppResult<Unit> = AppResult.Success(Unit)
     suspend fun sendEmailVerification(): AppResult<Unit>
     suspend fun sendPasswordReset(email: String): AppResult<Unit>
     suspend fun changePassword(newPassword: String): AppResult<Unit>

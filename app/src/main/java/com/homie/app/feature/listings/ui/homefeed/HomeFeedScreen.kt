@@ -44,11 +44,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,11 +85,14 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.core.ui.theme.LocalBottomNavInset
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.model.ListingCatalog
+import com.homie.app.feature.listings.model.ListingSortBy
 import com.homie.app.feature.listings.model.ListingWithMeta
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingFormatters
 import com.homie.app.feature.listings.ui.common.ListingTypeBadge
 import com.homie.app.navigation.HomieRoutes
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 @Composable
 fun HomeFeedScreen(onNavigate: (String) -> Unit) {
@@ -143,6 +146,7 @@ internal fun HomeFeedContent(
     onMessageShown: () -> Unit
 ) {
     val bottomNavInset = LocalBottomNavInset.current
+    val listState = rememberLazyListState()
 
     HomieScaffold(
         userMessage = state.userMessage,
@@ -247,19 +251,27 @@ internal fun HomeFeedContent(
                     )
                 }
                 else -> {
-                    val listState = rememberLazyListState()
                     val featuredItems = remember(state.visibleItems) {
                         state.visibleItems.take(3)
                     }
-                    val shouldLoadMore by remember(state.visibleItems.size, state.canLoadMore) {
-                        derivedStateOf {
+                    LaunchedEffect(listState, state.visibleItems.size, state.canLoadMore) {
+                        if (!state.canLoadMore) return@LaunchedEffect
+                        snapshotFlow {
                             val totalItems = listState.layoutInfo.totalItemsCount
                             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                            state.canLoadMore && totalItems > 0 && lastVisible >= totalItems - 2
+                            totalItems > 0 && lastVisible >= totalItems - 2
                         }
+                            .distinctUntilChanged()
+                            .filter { it }
+                            .collect { onLoadMore() }
                     }
-                    LaunchedEffect(shouldLoadMore) {
-                        if (shouldLoadMore) onLoadMore()
+
+                    val sortLabel = when (state.activeSortBy) {
+                        ListingSortBy.PRICE_ASC -> "giá thấp → cao"
+                        ListingSortBy.PRICE_DESC -> "giá cao → thấp"
+                        ListingSortBy.NEWEST -> "mới nhất"
+                        ListingSortBy.NEAREST -> "gần nhất"
+                        else -> "tương thích & khoảng cách"
                     }
 
                     PullToRefreshBox(
@@ -308,7 +320,7 @@ internal fun HomeFeedContent(
                                 ) {
                                     HomieSectionHeader(title = "Tất cả tin đăng")
                                     Text(
-                                        text = "${state.totalMatchedCount} tin phù hợp • xếp hạng theo tương thích & khoảng cách",
+                                        text = "${state.totalMatchedCount} tin phù hợp • xếp hạng theo $sortLabel",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

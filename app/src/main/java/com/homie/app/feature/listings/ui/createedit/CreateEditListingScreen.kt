@@ -233,11 +233,16 @@ internal fun CreateEditListingContent(
             return@HomieScaffold
         }
 
+        val scrollState = rememberScrollState()
+        LaunchedEffect(state.currentStep) {
+            scrollState.scrollTo(0)
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -448,7 +453,7 @@ private fun StepTwoRoomAndLocation(
                 value = state.areaText,
                 onValueChange = onAreaChange,
                 label = "Diện tích (m²) *",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true
             )
 
@@ -736,12 +741,21 @@ private fun StepFourPreview(state: CreateEditListingUiState) {
         HomieScamWarningBanner(reason = state.scamWarningReasons.joinToString("; "))
     }
 
+    val combinedDescription = buildString {
+        append(state.description.trim())
+        if (state.lifestyleNotes.isNotBlank()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Tiêu chí lối sống: ")
+            append(state.lifestyleNotes.trim())
+        }
+    }
+
     val previewListing = Listing(
         id = "preview",
-        ownerId = "demo_me",
+        ownerId = "preview_owner",
         type = state.type,
         title = state.title.ifBlank { "(Chưa nhập tiêu đề)" },
-        description = state.description,
+        description = combinedDescription,
         pricePerMonthVnd = state.priceText.toLongOrNull() ?: 0L,
         depositVnd = state.depositText.toLongOrNull() ?: 0L,
         areaSqm = state.areaText.toDoubleOrNull() ?: 20.0,
@@ -794,6 +808,13 @@ private fun StepFourPreview(state: CreateEditListingUiState) {
             if (state.selectedAmenities.isNotEmpty()) {
                 Text(
                     text = "• Tiện ích: ${state.selectedAmenities.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (state.lifestyleNotes.isNotBlank()) {
+                Text(
+                    text = "• Yêu cầu lối sống: ${state.lifestyleNotes.trim()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

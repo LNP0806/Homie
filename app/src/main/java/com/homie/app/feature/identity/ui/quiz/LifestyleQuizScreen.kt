@@ -29,6 +29,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.designsystem.HomieFilterChip
 import com.homie.app.core.ui.designsystem.HomieGlassButton
 import com.homie.app.core.ui.designsystem.HomieGlassCard
+import com.homie.app.core.ui.designsystem.HomieGlassPill
 import com.homie.app.core.ui.designsystem.HomieGradientButton
 import com.homie.app.core.ui.designsystem.HomieScaffold
 import com.homie.app.core.ui.designsystem.HomieStatusPill
@@ -48,7 +50,6 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.identity.ui.common.formatVndMillions
 import com.homie.app.feature.identity.ui.quiz.LifestyleQuizUiState
 import com.homie.app.feature.identity.ui.quiz.LifestyleQuizViewModel
-import com.homie.app.navigation.HomieRoutes
 import kotlin.math.roundToInt
 
 private val hcmcDistricts = listOf(
@@ -69,7 +70,7 @@ fun LifestyleQuizScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         onUpdate = viewModel::updateProfile,
         onToggleDistrict = viewModel::toggleDistrict,
         onSave = {
-            viewModel.save { onNavigate(HomieRoutes.userCompatibility()) }
+            viewModel.save { onBack() }
         },
         onMessageShown = viewModel::onMessageShown
     )
@@ -87,6 +88,10 @@ internal fun LifestyleQuizContent(
     onMessageShown: () -> Unit
 ) {
     val tokens = HomieTheme.tokens
+    val scrollState = rememberScrollState()
+    LaunchedEffect(state.currentStep) {
+        scrollState.scrollTo(0)
+    }
     val progress by animateFloatAsState(
         targetValue = ((state.currentStep + 1) / state.totalSteps.toFloat()).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 300),
@@ -99,6 +104,20 @@ internal fun LifestyleQuizContent(
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
         onBack = onBack,
+        actions = {
+            HomieGlassPill(
+                onClick = onBack,
+                elevated = true,
+                modifier = Modifier.padding(end = 12.dp)
+            ) {
+                Text(
+                    text = "Bỏ qua",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        },
         bottomBar = {
             if (!state.isLoading) {
                 Surface(
@@ -130,7 +149,7 @@ internal fun LifestyleQuizContent(
                             )
                         } else {
                             HomieGradientButton(
-                                text = if (state.isSaving) "Đang lưu..." else "Lưu & Xem % Hợp",
+                                text = if (state.isSaving) "Đang lưu..." else "Lưu hồ sơ lối sống",
                                 onClick = onSave,
                                 enabled = !state.isSaving,
                                 loading = state.isSaving,
@@ -151,7 +170,7 @@ internal fun LifestyleQuizContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -388,6 +407,7 @@ private fun StepHardConstraints(
                     onUpdate { it.copy(minBudgetVnd = minVnd, maxBudgetVnd = maxVnd) }
                 },
                 valueRange = 2f..20f,
+                steps = 17,
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,
                     activeTrackColor = MaterialTheme.colorScheme.primary,

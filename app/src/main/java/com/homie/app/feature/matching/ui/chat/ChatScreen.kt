@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.data.fake.DEMO_USER_ID
 import com.homie.app.core.model.ChatMessage
 import com.homie.app.core.ui.components.EmptyState
+import com.homie.app.core.ui.components.EmptyStateAction
 import com.homie.app.core.ui.components.ErrorState
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.designsystem.HomieAuroraBackground
@@ -108,7 +109,8 @@ fun ChatScreen(
             callViewModel.onMessageShown()
         },
         onBack = onBack,
-        onOpenAppointments = { onNavigate(HomieRoutes.APPOINTMENTS) }
+        onOpenAppointments = { onNavigate(HomieRoutes.APPOINTMENTS) },
+        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) }
     )
 }
 
@@ -123,7 +125,8 @@ fun ChatContent(
     onBack: () -> Unit,
     onOpenAppointments: () -> Unit,
     showCallButtons: Boolean = false,
-    onCall: (video: Boolean) -> Unit = {}
+    onCall: (video: Boolean) -> Unit = {},
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val partnerName = state.title.ifBlank { "Trò chuyện" }
 
@@ -134,7 +137,7 @@ fun ChatContent(
         topBar = {
             ChatGlassTopBar(
                 partnerName = partnerName,
-                showActions = state.errorMessage == null && !state.isLoading,
+                showActions = state.errorMessage == null && !state.isLoading && state.unmatchedUserId == null,
                 showCallButtons = showCallButtons,
                 onBack = onBack,
                 onCall = onCall,
@@ -143,8 +146,14 @@ fun ChatContent(
         }
     ) { padding ->
         val error = state.errorMessage
+        val unmatchedId = state.unmatchedUserId
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
+            unmatchedId != null -> EmptyState(
+                message = "Bạn cần ghép đôi trước khi nhắn tin với người này.",
+                action = EmptyStateAction("Xem hồ sơ & Ghép đôi") { onOpenProfile(unmatchedId) },
+                modifier = Modifier.padding(padding)
+            )
             error != null -> ErrorState(error, onRetry, Modifier.padding(padding))
             else -> Column(
                 modifier = Modifier
@@ -348,13 +357,18 @@ private fun MessageBubble(message: ChatMessage, isMine: Boolean, canRecall: Bool
         contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         Box {
+            val interactionModifier = if (canRecall) {
+                Modifier.combinedClickable(onClick = {}, onLongClick = { menuOpen = true })
+            } else {
+                Modifier
+            }
             if (isMine) {
                 Box(
                     modifier = Modifier
                         .widthIn(max = 286.dp)
                         .clip(shape)
                         .background(tokens.accentGradient)
-                        .combinedClickable(onClick = {}, onLongClick = { if (canRecall) menuOpen = true })
+                        .then(interactionModifier)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     if (message.isRecalled) {
@@ -380,7 +394,7 @@ private fun MessageBubble(message: ChatMessage, isMine: Boolean, canRecall: Bool
                     shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
                     modifier = Modifier
                         .widthIn(max = 286.dp)
-                        .combinedClickable(onClick = {}, onLongClick = { if (canRecall) menuOpen = true })
+                        .then(interactionModifier)
                 ) {
                     if (message.isRecalled) {
                         Text(

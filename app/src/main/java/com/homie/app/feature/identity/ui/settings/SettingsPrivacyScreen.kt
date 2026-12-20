@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,9 +38,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -66,6 +70,9 @@ import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.identity.data.NotificationPreferences
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyUiState
 import com.homie.app.feature.identity.ui.settings.SettingsPrivacyViewModel
+import com.homie.app.feature.matching.autopilot.LocalAutopilotCommandBus
+import com.homie.app.feature.matching.autopilot.SettingKey
+import com.homie.app.feature.matching.autopilot.SettingsCommandHandler
 import com.homie.app.navigation.HomieRoutes
 
 @Composable
@@ -77,6 +84,34 @@ fun SettingsPrivacyScreen(
 ) {
     val viewModel: SettingsPrivacyViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bus = LocalAutopilotCommandBus.current
+    val darkNow by rememberUpdatedState(isDarkMode)
+    val setDark by rememberUpdatedState(onToggleDarkMode)
+    // While composed, the chat autopilot may flip these switches through the same callbacks the taps use.
+    DisposableEffect(bus, viewModel) {
+        val owner = Any()
+        bus?.registerScreen(
+            owner,
+            HomieRoutes.SETTINGS_PRIVACY,
+            SettingsCommandHandler(
+                ready = { !viewModel.uiState.value.isLoading },
+                read = { key -> readSetting(key, viewModel.uiState.value, darkNow) },
+                write = { key, value ->
+                    val on = value == "on"
+                    when (key) {
+                        SettingKey.DARK_MODE -> setDark(on)
+                        SettingKey.LANGUAGE -> viewModel.setLanguage(value)
+                        SettingKey.PROFILE_VISIBLE -> viewModel.toggleProfileVisibility(on)
+                        SettingKey.NOTIF_MATCH -> viewModel.updateNotificationPrefs { it.copy(matchAlerts = on) }
+                        SettingKey.NOTIF_CHAT -> viewModel.updateNotificationPrefs { it.copy(chatMessages = on) }
+                        SettingKey.NOTIF_APPOINTMENT -> viewModel.updateNotificationPrefs { it.copy(appointments = on) }
+                        SettingKey.NOTIF_HOUSEHOLD -> viewModel.updateNotificationPrefs { it.copy(householdUpdates = on) }
+                    }
+                }
+            )
+        )
+        onDispose { bus?.unregisterScreen(owner) }
+    }
 
     SettingsPrivacyContent(
         state = state,
@@ -91,13 +126,26 @@ fun SettingsPrivacyScreen(
         onExportData = viewModel::exportPersonalData,
         onDismissExport = viewModel::dismissExportDialog,
         onDeleteAccount = {
-            viewModel.deleteAccount { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
+            viewModel.deleteAccount { }
         },
         onSignOut = {
-            viewModel.signOut { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
+            viewModel.signOut()
         },
         onMessageShown = viewModel::onMessageShown
     )
+}
+
+private fun readSetting(key: SettingKey, state: SettingsPrivacyUiState, darkMode: Boolean): String {
+    fun onOff(value: Boolean) = if (value) "on" else "off"
+    return when (key) {
+        SettingKey.DARK_MODE -> onOff(darkMode)
+        SettingKey.LANGUAGE -> state.language
+        SettingKey.PROFILE_VISIBLE -> onOff(state.isProfileVisible)
+        SettingKey.NOTIF_MATCH -> onOff(state.notificationPrefs.matchAlerts)
+        SettingKey.NOTIF_CHAT -> onOff(state.notificationPrefs.chatMessages)
+        SettingKey.NOTIF_APPOINTMENT -> onOff(state.notificationPrefs.appointments)
+        SettingKey.NOTIF_HOUSEHOLD -> onOff(state.notificationPrefs.householdUpdates)
+    }
 }
 
 @Composable
@@ -119,6 +167,7 @@ internal fun SettingsPrivacyContent(
 ) {
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val tokens = HomieTheme.tokens
 
@@ -374,7 +423,7 @@ internal fun SettingsPrivacyContent(
                     iconBg = MaterialTheme.colorScheme.tertiaryContainer,
                     title = "Đăng xuất",
                     subtitle = "Thoát khỏi thiết bị hiện tại",
-                    onClick = onSignOut
+                    onClick = { showSignOutConfirm = true }
                 )
             }
 
@@ -390,6 +439,10 @@ internal fun SettingsPrivacyContent(
 
     if (showChangePasswordDialog) {
         var newPass by remember { mutableStateOf("") }
+        var confirmPass by remember { mutableStateOf("") }
+        val tooShort = newPass.isNotEmpty() && newPass.length < 6
+        val mismatch = confirmPass.isNotEmpty() && confirmPass != newPass
+        val canSave = newPass.length >= 6 && confirmPass == newPass
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
             shape = RoundedCornerShape(tokens.sheetCornerRadius),
@@ -401,16 +454,29 @@ internal fun SettingsPrivacyContent(
                 )
             },
             text = {
-                HomieGlassTextField(
-                    value = newPass,
-                    onValueChange = { newPass = it },
-                    label = "Mật khẩu mới (>= 6 ký tự)",
-                    visualTransformation = PasswordVisualTransformation()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomieGlassTextField(
+                        value = newPass,
+                        onValueChange = { newPass = it },
+                        label = "Mật khẩu mới (>= 6 ký tự)",
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = tooShort,
+                        supportingText = if (tooShort) "Cần ít nhất 6 ký tự" else null
+                    )
+                    HomieGlassTextField(
+                        value = confirmPass,
+                        onValueChange = { confirmPass = it },
+                        label = "Nhập lại mật khẩu mới",
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = mismatch,
+                        supportingText = if (mismatch) "Mật khẩu xác nhận chưa khớp" else null
+                    )
+                }
             },
             confirmButton = {
                 HomieGradientButton(
                     text = "Cập nhật",
+                    enabled = canSave,
                     onClick = {
                         onChangePassword(newPass)
                         showChangePasswordDialog = false
@@ -422,6 +488,21 @@ internal fun SettingsPrivacyContent(
                     Text("Hủy", style = MaterialTheme.typography.labelLarge)
                 }
             }
+        )
+    }
+
+    if (showSignOutConfirm) {
+        HomieConfirmDialog(
+            title = "Đăng xuất?",
+            message = "Bạn sẽ thoát khỏi phiên đăng nhập hiện tại.",
+            confirmLabel = "Đăng xuất",
+            dismissLabel = "Hủy",
+            isDestructive = true,
+            onConfirm = {
+                showSignOutConfirm = false
+                onSignOut()
+            },
+            onDismiss = { showSignOutConfirm = false }
         )
     }
 
@@ -514,7 +595,14 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -537,14 +625,14 @@ private fun SwitchRow(
                 )
             }
         }
-        OceanSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        OceanSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun OceanSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: ((Boolean) -> Unit)?
 ) {
     Switch(
         checked = checked,

@@ -1,5 +1,6 @@
 package com.homie.app.feature.coliving.data.firestore
 
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -200,7 +201,7 @@ class FirestoreHouseholdRepository(
             householdRef(householdId)
                 .collection(POLLS_SUBCOLLECTION)
                 .document(pollId)
-                .update("votesByUser.$userId", optionIndex)
+                .update(FieldPath.of("votesByUser", userId), optionIndex)
                 .await()
             Unit
         }

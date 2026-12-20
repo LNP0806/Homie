@@ -114,6 +114,15 @@ describe('conversations and messages', () => {
     await assertSucceeds(updateDoc(doc(as(ALICE), `conversations/${cid}/messages/m1`), { isRecalled: true, content: '' }));
   });
 
+  it('denies recalling a call-log message', async () => {
+    await seed(env, [...base, [`conversations/${cid}/messages/call_1`, messageDoc(cid, ALICE, { id: 'call_1', type: 'call', content: 'Cuộc gọi thoại' })]]);
+    await assertFails(updateDoc(doc(as(ALICE), `conversations/${cid}/messages/call_1`), { isRecalled: true, content: '' }));
+  });
+
+  it('cleanly denies reading messages of a conversation that does not exist yet', async () => {
+    await assertFails(getDocs(collection(as(ALICE), `conversations/${cid}/messages`)));
+  });
+
   it('denies editing message content and un-recalling', async () => {
     await seed(env, [...base, [`conversations/${cid}/messages/m1`, messageDoc(cid, ALICE)],
       [`conversations/${cid}/messages/m2`, messageDoc(cid, ALICE, { id: 'm2', isRecalled: true, content: '' })]]);

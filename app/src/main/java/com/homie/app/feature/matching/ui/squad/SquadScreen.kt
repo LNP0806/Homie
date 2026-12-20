@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PushPin
@@ -62,6 +63,7 @@ import com.homie.app.core.ui.designsystem.HomieGlassCard
 import com.homie.app.core.ui.designsystem.HomieGlassPill
 import com.homie.app.core.ui.designsystem.HomieGlassTextField
 import com.homie.app.core.ui.designsystem.HomieGradientButton
+import com.homie.app.core.ui.designsystem.HomieIconGlassButton
 import com.homie.app.core.ui.designsystem.HomieScaffold
 import com.homie.app.core.ui.designsystem.HomieStatusPill
 import com.homie.app.core.ui.theme.HomieTheme
@@ -227,6 +229,7 @@ private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVo
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val totalMembers = detail.squad.memberIds.size.coerceAtLeast(detail.members.size).coerceAtLeast(1)
             detail.squad.pinnedListingIds.forEach { id ->
                 val votes = detail.votesByListing[id] ?: 0
                 Row(
@@ -241,14 +244,14 @@ private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVo
                             overflow = TextOverflow.Ellipsis
                         )
                         LinearProgressIndicator(
-                            progress = { if (detail.members.isEmpty()) 0f else votes.toFloat() / detail.members.size },
+                            progress = { (votes.toFloat() / totalMembers).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.secondary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             strokeCap = StrokeCap.Round
                         )
                         Text(
-                            text = "$votes/${detail.members.size} phiếu",
+                            text = "$votes/$totalMembers phiếu",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -280,12 +283,27 @@ private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVo
                     )
                     HomieGradientButton(
                         text = "Ghim",
+                        enabled = listingId.isNotBlank(),
                         onClick = {
-                            onPin(detail.squad.id, listingId)
+                            onPin(detail.squad.id, listingId.trim())
                             listingId = ""
                             pinOpen = false
                         }
                     )
+                    HomieIconGlassButton(
+                        onClick = {
+                            listingId = ""
+                            pinOpen = false
+                        },
+                        contentDescription = "Hủy ghim",
+                        size = 42.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             } else {
                 HomieGlassButton(

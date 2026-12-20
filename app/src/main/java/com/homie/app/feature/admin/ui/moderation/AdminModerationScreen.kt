@@ -80,6 +80,13 @@ private data class InspectedKycDoc(
     val imageUrl: String
 )
 
+private fun isRenderableImageUrl(url: String): Boolean =
+    url.startsWith("http://") ||
+        url.startsWith("https://") ||
+        url.startsWith("content://") ||
+        url.startsWith("file://") ||
+        url.startsWith("data:image/")
+
 @Composable
 fun AdminModerationScreen(
     onBack: () -> Unit,
@@ -90,6 +97,8 @@ fun AdminModerationScreen(
         state = state,
         onBack = onBack,
         onSelectTab = viewModel::selectTab,
+        onSetOnlyPendingKyc = viewModel::setOnlyPendingKyc,
+        onSetOnlyOpenReports = viewModel::setOnlyOpenReports,
         onApproveKyc = viewModel::approveKyc,
         onOpenRejectDialog = viewModel::openRejectDialog,
         onDismissRejectDialog = viewModel::dismissRejectDialog,
@@ -108,6 +117,8 @@ internal fun AdminModerationContent(
     state: AdminModerationUiState,
     onBack: () -> Unit,
     onSelectTab: (ModerationTab) -> Unit,
+    onSetOnlyPendingKyc: (Boolean) -> Unit,
+    onSetOnlyOpenReports: (Boolean) -> Unit,
     onApproveKyc: (String) -> Unit,
     onOpenRejectDialog: (VerificationRequest) -> Unit,
     onDismissRejectDialog: () -> Unit,
@@ -154,17 +165,41 @@ internal fun AdminModerationContent(
 
                     when (state.selectedTab) {
                         ModerationTab.KYC -> {
-                            if (state.verifications.isEmpty()) {
-                                EmptyState("Không có yêu cầu KYC nào.")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    HomieFilterChip(
+                                        label = "Tất cả (${state.verifications.size})",
+                                        selected = !state.onlyPendingKyc,
+                                        onClick = { onSetOnlyPendingKyc(false) }
+                                    )
+                                }
+                                item {
+                                    HomieFilterChip(
+                                        label = "Chờ duyệt (${state.pendingKycCount})",
+                                        selected = state.onlyPendingKyc,
+                                        onClick = { onSetOnlyPendingKyc(true) }
+                                    )
+                                }
+                            }
+                            val visibleKyc = state.visibleVerifications
+                            if (visibleKyc.isEmpty()) {
+                                EmptyState(
+                                    if (state.onlyPendingKyc) "Không có yêu cầu KYC chờ duyệt."
+                                    else "Không có yêu cầu KYC nào."
+                                )
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    items(state.verifications, key = { it.id }) { req ->
+                                    items(visibleKyc, key = { it.id }) { req ->
                                         KycCard(
                                             request = req,
+                                            isSubmitting = state.isSubmitting,
                                             onInspectDoc = { docTitle, imageUrl ->
                                                 inspectingKyc = InspectedKycDoc(req, docTitle, imageUrl)
                                             },
@@ -177,17 +212,41 @@ internal fun AdminModerationContent(
                         }
 
                         ModerationTab.REPORTS -> {
-                            if (state.reports.isEmpty()) {
-                                EmptyState("Không có báo cáo vi phạm nào.")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    HomieFilterChip(
+                                        label = "Tất cả (${state.reports.size})",
+                                        selected = !state.onlyOpenReports,
+                                        onClick = { onSetOnlyOpenReports(false) }
+                                    )
+                                }
+                                item {
+                                    HomieFilterChip(
+                                        label = "Chờ xử lý (${state.openReportCount})",
+                                        selected = state.onlyOpenReports,
+                                        onClick = { onSetOnlyOpenReports(true) }
+                                    )
+                                }
+                            }
+                            val visibleReports = state.visibleReports
+                            if (visibleReports.isEmpty()) {
+                                EmptyState(
+                                    if (state.onlyOpenReports) "Không có báo cáo chờ xử lý."
+                                    else "Không có báo cáo vi phạm nào."
+                                )
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    items(state.reports, key = { it.id }) { report ->
+                                    items(visibleReports, key = { it.id }) { report ->
                                         ReportCard(
                                             report = report,
+                                            isSubmitting = state.isSubmitting,
                                             onResolve = { onOpenResolveDialog(report) }
                                         )
                                     }
@@ -199,6 +258,7 @@ internal fun AdminModerationContent(
 
                 inspectingKyc?.let { doc ->
                     val req = doc.request
+                    val hasRenderableImage = isRenderableImageUrl(doc.imageUrl)
                     AlertDialog(
                         onDismissRequest = { inspectingKyc = null },
                         shape = dialogShape,
@@ -215,11 +275,11 @@ internal fun AdminModerationContent(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(1.dp, tokens.glassBorder)
                                 ) {
-                                    if (doc.imageUrl.isNotBlank()) {
+                                    if (hasRenderableImage) {
                                         HomieImage(
                                             model = doc.imageUrl,
                                             contentDescription = doc.title,
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(210.dp)
@@ -242,7 +302,7 @@ internal fun AdminModerationContent(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Text(
-                                                text = "Chế độ dữ liệu mẫu hiển thị thông tin OCR đã trích xuất.",
+                                                text = "Chưa có ảnh tải lên hoặc đang xem dữ liệu mẫu.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -266,7 +326,12 @@ internal fun AdminModerationContent(
                         onDismissRequest = onDismissRejectDialog,
                         shape = dialogShape,
                         containerColor = tokens.glassSurfaceElevated,
-                        title = { Text("Từ chối KYC: ${req.extractedFullName}", style = MaterialTheme.typography.titleLarge) },
+                        title = {
+                            Text(
+                                "Từ chối KYC: ${req.extractedFullName.ifBlank { req.userId }}",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        },
                         text = {
                             HomieGlassTextField(
                                 value = reason,
@@ -279,6 +344,7 @@ internal fun AdminModerationContent(
                         confirmButton = {
                             HomieDestructiveButton(
                                 text = "Xác nhận từ chối",
+                                enabled = reason.isNotBlank() && !state.isSubmitting,
                                 onClick = { onConfirmReject(req.id, reason) }
                             )
                         },
@@ -287,10 +353,24 @@ internal fun AdminModerationContent(
                 }
 
                 state.resolvingReport?.let { report ->
+                    val availableActions = remember(report.targetType) {
+                        when (report.targetType) {
+                            "listing" -> listOf(
+                                ModerationAction.HIDE_LISTING,
+                                ModerationAction.WARN_USER,
+                                ModerationAction.DISMISS
+                            )
+                            "user" -> listOf(
+                                ModerationAction.WARN_USER,
+                                ModerationAction.SUSPEND_USER,
+                                ModerationAction.BAN_USER,
+                                ModerationAction.DISMISS
+                            )
+                            else -> ModerationAction.entries.filterNot { it == ModerationAction.HIDE_LISTING }
+                        }
+                    }
                     var selectedAction by remember(report.id) {
-                        mutableStateOf(
-                            if (report.targetType == "listing") ModerationAction.HIDE_LISTING else ModerationAction.WARN_USER
-                        )
+                        mutableStateOf(availableActions.first())
                     }
                     var note by remember(report.id) { mutableStateOf("") }
                     AlertDialog(
@@ -308,7 +388,7 @@ internal fun AdminModerationContent(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    ModerationAction.entries.forEach { action ->
+                                    availableActions.forEach { action ->
                                         HomieFilterChip(
                                             label = action.label,
                                             selected = selectedAction == action,
@@ -328,6 +408,7 @@ internal fun AdminModerationContent(
                         confirmButton = {
                             HomieGradientButton(
                                 text = "Áp dụng",
+                                enabled = !state.isSubmitting,
                                 onClick = { onConfirmResolve(report.id, selectedAction, note) }
                             )
                         },
@@ -342,6 +423,7 @@ internal fun AdminModerationContent(
 @Composable
 private fun KycCard(
     request: VerificationRequest,
+    isSubmitting: Boolean,
     onInspectDoc: (String, String) -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit
@@ -460,6 +542,7 @@ private fun KycCard(
                     HomieGradientButton(
                         text = "Duyệt",
                         onClick = onApprove,
+                        enabled = !isSubmitting,
                         modifier = Modifier.weight(1f),
                         leadingIcon = {
                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -468,6 +551,7 @@ private fun KycCard(
                     HomieDestructiveButton(
                         text = "Từ chối",
                         onClick = onReject,
+                        enabled = !isSubmitting,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -498,7 +582,7 @@ private fun KycDocPreviewTile(
         border = BorderStroke(1.dp, tokens.glassBorder)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (imageUrl.isNotBlank()) {
+            if (isRenderableImageUrl(imageUrl)) {
                 HomieImage(
                     model = imageUrl,
                     contentDescription = label,
@@ -537,6 +621,7 @@ private fun KycDocPreviewTile(
 @Composable
 private fun ReportCard(
     report: Report,
+    isSubmitting: Boolean,
     onResolve: () -> Unit
 ) {
     val isOpen = report.status == "open" || report.status == "reviewing"
@@ -642,6 +727,7 @@ private fun ReportCard(
                 HomieGradientButton(
                     text = "Xử lý vi phạm",
                     onClick = onResolve,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = {
                         Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -683,6 +769,8 @@ private fun AdminModerationPreview() {
                 ),
                 onBack = {},
                 onSelectTab = {},
+                onSetOnlyPendingKyc = {},
+                onSetOnlyOpenReports = {},
                 onApproveKyc = {},
                 onOpenRejectDialog = {},
                 onDismissRejectDialog = {},

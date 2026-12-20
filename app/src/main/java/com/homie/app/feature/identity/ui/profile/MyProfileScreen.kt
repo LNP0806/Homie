@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
@@ -61,11 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.core.model.User
+import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.designsystem.HomieAvatar
+import com.homie.app.core.ui.designsystem.HomieConfirmDialog
+import com.homie.app.core.ui.designsystem.HomieFilterChip
 import com.homie.app.core.ui.designsystem.HomieGlassButton
 import com.homie.app.core.ui.designsystem.HomieGlassCard
 import com.homie.app.core.ui.designsystem.HomieGlassPill
@@ -91,7 +96,9 @@ fun MyProfileScreen(
 
     MyProfileContent(
         state = state,
-        onUpdateProfile = viewModel::updateBasicInfo,
+        onUpdateProfile = { name, school, bio, hobbies, gender ->
+            viewModel.updateBasicInfo(name, school, bio, hobbies, gender)
+        },
         onUpdateAvatar = viewModel::updateAvatar,
         onAddPhoto = viewModel::addPhoto,
         onRemovePhoto = viewModel::removePhoto,
@@ -105,7 +112,7 @@ fun MyProfileScreen(
 @Composable
 internal fun MyProfileContent(
     state: MyProfileUiState,
-    onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdateProfile: (String, String, String, String, String) -> Unit,
     onUpdateAvatar: (String) -> Unit,
     onAddPhoto: (String) -> Unit,
     onRemovePhoto: (String) -> Unit,
@@ -115,6 +122,7 @@ internal fun MyProfileContent(
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
     var showAddPhotoDialog by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -216,9 +224,14 @@ internal fun MyProfileContent(
 
                     item {
                         ProfileMenuCard(
+                            isAdmin = user.role == UserRole.ADMIN,
                             unreadCount = state.unreadNotificationCount,
                             onNavigate = onNavigate,
-                            onSignOut = onSignOut
+                            onSignOut = if (onSignOut != null) {
+                                { showSignOutConfirm = true }
+                            } else {
+                                null
+                            }
                         )
                     }
                 }
@@ -231,15 +244,15 @@ internal fun MyProfileContent(
         EditProfileDialog(
             user = currentUser,
             onDismiss = { showEditDialog = false },
-            onConfirm = { name, school, bio, hobbies ->
-                onUpdateProfile(name, school, bio, hobbies)
+            onConfirm = { name, school, bio, hobbies, gender ->
+                onUpdateProfile(name, school, bio, hobbies, gender)
                 showEditDialog = false
             }
         )
     }
 
     if (showAddPhotoDialog) {
-        var urlInput by remember { mutableStateOf("https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600") }
+        var urlInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddPhotoDialog = false },
             shape = RoundedCornerShape(tokens.sheetCornerRadius),
@@ -254,14 +267,16 @@ internal fun MyProfileContent(
                 HomieGlassTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    label = "URL ảnh"
+                    label = "URL ảnh (https://...)",
+                    placeholder = "https://example.com/photo.jpg"
                 )
             },
             confirmButton = {
                 HomieGradientButton(
                     text = "Thêm",
+                    enabled = urlInput.isNotBlank(),
                     onClick = {
-                        onAddPhoto(urlInput)
+                        onAddPhoto(urlInput.trim())
                         showAddPhotoDialog = false
                     }
                 )
@@ -271,6 +286,21 @@ internal fun MyProfileContent(
                     Text("Hủy", style = MaterialTheme.typography.labelLarge)
                 }
             }
+        )
+    }
+
+    if (showSignOutConfirm && onSignOut != null) {
+        HomieConfirmDialog(
+            title = "Đăng xuất?",
+            message = "Bạn sẽ thoát khỏi phiên đăng nhập hiện tại trên thiết bị này.",
+            confirmLabel = "Đăng xuất",
+            dismissLabel = "Hủy",
+            isDestructive = true,
+            onConfirm = {
+                showSignOutConfirm = false
+                onSignOut()
+            },
+            onDismiss = { showSignOutConfirm = false }
         )
     }
 }
@@ -557,23 +587,27 @@ private fun PhotoGalleryCard(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Surface(
-                                onClick = { onRemovePhoto(url) },
-                                shape = CircleShape,
-                                color = tokens.overlaySheet,
-                                border = BorderStroke(1.dp, tokens.overlayBorder),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(28.dp)
+                                    .size(36.dp)
+                                    .clickable { onRemovePhoto(url) }
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Xóa ảnh",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = tokens.overlaySheet,
+                                    border = BorderStroke(1.dp, tokens.overlayBorder),
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Xóa ảnh",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -620,6 +654,7 @@ private fun PhotoGalleryCard(
 
 @Composable
 private fun ProfileMenuCard(
+    isAdmin: Boolean,
     unreadCount: Int,
     onNavigate: (String) -> Unit,
     onSignOut: (() -> Unit)?
@@ -651,8 +686,8 @@ private fun ProfileMenuCard(
             iconTint = MaterialTheme.colorScheme.tertiary,
             iconBg = MaterialTheme.colorScheme.tertiaryContainer,
             title = "Phân tích độ tương thích",
-            subtitle = "Điểm tương thích theo bộ câu hỏi lối sống",
-            onClick = { onNavigate(HomieRoutes.userCompatibility()) }
+            subtitle = "Khám phá & so sánh độ hợp với bạn ở ghép",
+            onClick = { onNavigate(HomieRoutes.MATCH_EXPLORER) }
         )
         MenuGlassDivider()
         ProfileMenuItem(
@@ -682,15 +717,17 @@ private fun ProfileMenuCard(
             subtitle = "Xem lại màn hình giới thiệu / đổi tài khoản",
             onClick = { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
         )
-        MenuGlassDivider()
-        ProfileMenuItem(
-            icon = Icons.Rounded.AdminPanelSettings,
-            iconTint = MaterialTheme.colorScheme.tertiary,
-            iconBg = MaterialTheme.colorScheme.tertiaryContainer,
-            title = "Admin Dashboard",
-            subtitle = "Thống kê hệ thống & kiểm duyệt",
-            onClick = { onNavigate(HomieRoutes.ADMIN_DASHBOARD) }
-        )
+        if (isAdmin) {
+            MenuGlassDivider()
+            ProfileMenuItem(
+                icon = Icons.Rounded.AdminPanelSettings,
+                iconTint = MaterialTheme.colorScheme.tertiary,
+                iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                title = "Admin Dashboard",
+                subtitle = "Thống kê hệ thống & kiểm duyệt",
+                onClick = { onNavigate(HomieRoutes.ADMIN_DASHBOARD) }
+            )
+        }
         if (onSignOut != null) {
             MenuGlassDivider()
             ProfileMenuItem(
@@ -788,16 +825,18 @@ private fun ProfileMenuItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditProfileDialog(
     user: User,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String) -> Unit
+    onConfirm: (String, String, String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf(user.displayName) }
     var school by remember { mutableStateOf(user.schoolOrCompany) }
     var bio by remember { mutableStateOf(user.bio) }
     var hobbies by remember { mutableStateOf(user.hobbies.joinToString(", ")) }
+    var gender by remember { mutableStateOf(user.gender.ifBlank { "other" }) }
     val tokens = HomieTheme.tokens
 
     AlertDialog(
@@ -811,12 +850,34 @@ private fun EditProfileDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 HomieGlassTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = "Họ tên"
+                    label = "Họ tên",
+                    isError = name.isBlank(),
+                    supportingText = if (name.isBlank()) "Họ tên không được để trống" else null
                 )
+                Text(
+                    text = "Giới tính",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("male" to "Nam", "female" to "Nữ", "other" to "Khác").forEach { (key, label) ->
+                        HomieFilterChip(
+                            label = label,
+                            selected = gender.equals(key, ignoreCase = true),
+                            onClick = { gender = key }
+                        )
+                    }
+                }
                 HomieGlassTextField(
                     value = school,
                     onValueChange = { school = it },
@@ -839,7 +900,8 @@ private fun EditProfileDialog(
         confirmButton = {
             HomieGradientButton(
                 text = "Lưu",
-                onClick = { onConfirm(name, school, bio, hobbies) }
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name.trim(), school.trim(), bio.trim(), hobbies, gender) }
             )
         },
         dismissButton = {

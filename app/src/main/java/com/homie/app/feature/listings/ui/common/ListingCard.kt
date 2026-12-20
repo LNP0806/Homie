@@ -186,7 +186,7 @@ internal fun ListingCard(
                     HomieIconGlassButton(
                         onClick = onToggleSave,
                         contentDescription = if (item.isSaved) "Bỏ lưu" else "Lưu tin",
-                        size = 38.dp,
+                        size = 40.dp,
                         darkOverlay = true
                     ) {
                         Icon(
@@ -277,7 +277,7 @@ internal fun ListingCard(
             if (item.owner != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -291,7 +291,7 @@ internal fun ListingCard(
                             size = 28.dp
                         )
                         Text(
-                            text = item.owner.displayName,
+                            text = item.owner.displayName.ifBlank { "Người dùng Homie" },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,

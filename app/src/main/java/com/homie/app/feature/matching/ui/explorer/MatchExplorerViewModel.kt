@@ -61,13 +61,30 @@ class MatchExplorerViewModel @Inject constructor(
 
     fun superLike() = swipe(SwipeAction.SUPER_LIKE)
 
+    private var inFlight = false
+
     fun undo() {
         val uid = session.currentUserIdOrNull() ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val result = repository.undoLastSwipe(uid)) {
-                is AppResult.Success -> local.update { it.copy(canUndo = false) }
-                is AppResult.Error -> local.update { it.copy(canUndo = false, userMessage = result.message) }
-                AppResult.Loading -> Unit
+            try {
+                when (val result = repository.undoLastSwipe(uid)) {
+                    is AppResult.Success -> local.update { it.copy(canUndo = false) }
+                    is AppResult.Error -> {
+                        val permanent = result.message.contains("Chưa có lượt vuốt") ||
+                            result.message.contains("đã ghép đôi")
+                        local.update {
+                            it.copy(
+                                canUndo = if (permanent) false else it.canUndo,
+                                userMessage = result.message
+                            )
+                        }
+                    }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }
@@ -81,21 +98,27 @@ class MatchExplorerViewModel @Inject constructor(
     private fun swipe(action: String) {
         val uid = session.currentUserIdOrNull() ?: return
         val candidate = uiState.value.current ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val result = repository.swipe(uid, candidate.user.uid, action)) {
-                is AppResult.Success -> {
-                    val outcome = result.data
-                    local.update {
-                        it.copy(
-                            canUndo = !outcome.matchCreated,
-                            matchFound = outcome.conversationId?.let { id ->
-                                MatchFound(candidate.user.displayName, id)
-                            }
-                        )
+            try {
+                when (val result = repository.swipe(uid, candidate.user.uid, action)) {
+                    is AppResult.Success -> {
+                        val outcome = result.data
+                        local.update {
+                            it.copy(
+                                canUndo = !outcome.matchCreated,
+                                matchFound = outcome.conversationId?.let { id ->
+                                    MatchFound(candidate.user.displayName, id)
+                                } ?: it.matchFound
+                            )
+                        }
                     }
+                    is AppResult.Error -> local.update { it.copy(userMessage = result.message) }
+                    AppResult.Loading -> Unit
                 }
-                is AppResult.Error -> local.update { it.copy(userMessage = result.message) }
-                AppResult.Loading -> Unit
+            } finally {
+                inFlight = false
             }
         }
     }

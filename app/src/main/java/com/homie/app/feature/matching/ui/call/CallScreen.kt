@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -197,7 +199,9 @@ private fun CallContent(
     val showRemoteVideo = connected && session.isVideo && controls.remoteCameraOn && activeEngine != null
     var confirmBlock by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val containerWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         if (showRemoteVideo) {
             WebRtcVideoView(activeEngine!!, local = false, modifier = Modifier.fillMaxSize().testTag("remote-video"))
             // Keeps the white text readable over a bright picture.
@@ -278,7 +282,7 @@ private fun CallContent(
             }
         }
         if (!ended && activeEngine != null && controls.hasLocalCamera && controls.cameraOn && state !is CallState.Connecting) {
-            LocalPreview(activeEngine)
+            LocalPreview(activeEngine, containerWidthPx, containerHeightPx)
         }
     }
     if (confirmBlock) {
@@ -399,20 +403,20 @@ private fun InCallControls(
         ) {
             RoundControl(
                 icon = if (controls.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                label = "Tắt mic",
+                label = if (controls.muted) "Bật mic" else "Tắt mic",
                 active = controls.muted,
                 onClick = onMute
             )
             RoundControl(
                 icon = if (controls.speakerOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                label = "Loa",
+                label = if (controls.speakerOn) "Tắt loa" else "Loa ngoài",
                 active = controls.speakerOn,
                 onClick = onSpeaker
             )
             if (session.type == CallType.VIDEO && controls.hasLocalCamera) {
                 RoundControl(
                     icon = if (controls.cameraOn) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                    label = "Camera",
+                    label = if (controls.cameraOn) "Tắt cam" else "Bật cam",
                     active = !controls.cameraOn,
                     onClick = onCamera
                 )
@@ -506,8 +510,21 @@ private fun EndedActions(
 
 /** The own camera in a floating 20dp glass-bordered corner PiP window that can be dragged around. */
 @Composable
-private fun BoxScope.LocalPreview(engine: WebRtcEngine) {
+private fun BoxScope.LocalPreview(
+    engine: WebRtcEngine,
+    containerWidthPx: Float,
+    containerHeightPx: Float
+) {
     val tokens = HomieTheme.tokens
+    val density = LocalDensity.current
+    val previewW = with(density) { 104.dp.toPx() }
+    val previewH = with(density) { 152.dp.toPx() }
+    val marginPx = with(density) { 16.dp.toPx() }
+    val topBasePx = with(density) { 64.dp.toPx() }
+    val minX = -(containerWidthPx - previewW - marginPx * 2f).coerceAtLeast(0f)
+    val maxX = 0f
+    val minY = -topBasePx.coerceAtMost(containerHeightPx * 0.2f)
+    val maxY = (containerHeightPx - previewH - topBasePx - marginPx * 2f).coerceAtLeast(0f)
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
     val pipShape = RoundedCornerShape(20.dp)
@@ -520,13 +537,13 @@ private fun BoxScope.LocalPreview(engine: WebRtcEngine) {
             .size(width = 104.dp, height = 152.dp)
             .shadow(10.dp, pipShape)
             .clip(pipShape)
-            .background(Color.Black, pipShape)
+            .background(Color.Black)
             .border(1.5.dp, tokens.overlayBorder, pipShape)
-            .pointerInput(Unit) {
+            .pointerInput(minX, maxX, minY, maxY) {
                 detectDragGestures { change, drag ->
                     change.consume()
-                    offsetX += drag.x
-                    offsetY += drag.y
+                    offsetX = (offsetX + drag.x).coerceIn(minX, maxX)
+                    offsetY = (offsetY + drag.y).coerceIn(minY, maxY)
                 }
             }
             .testTag("local-preview")

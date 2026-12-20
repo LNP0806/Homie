@@ -537,12 +537,10 @@ private fun StackedSwipeDeck(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            val age = ageOf(user.birthYear)
+                            val titleText = if (age != null) "${user.displayName}, $age" else user.displayName
                             Text(
-                                text = if (user.birthYear > 0) {
-                                    "${user.displayName}, ${ageOf(user.birthYear)}"
-                                } else {
-                                    user.displayName
-                                },
+                                text = titleText,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = Color.White,
                                 maxLines = 1,
@@ -777,7 +775,11 @@ private fun DeckCircleAction(
     }
 }
 
-private fun ageOf(birthYear: Int): Int = Calendar.getInstance().get(Calendar.YEAR) - birthYear
+private fun ageOf(birthYear: Int): Int? {
+    if (birthYear <= 0) return null
+    val age = Calendar.getInstance().get(Calendar.YEAR) - birthYear
+    return age.takeIf { it in 16..99 }
+}
 
 private val previewCandidate = Candidate(
     user = FakeDataset.users[1],

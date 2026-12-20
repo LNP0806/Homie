@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -470,7 +469,7 @@ private fun SavedListingsTab(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -479,20 +478,12 @@ private fun SavedListingsTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GlassActionPill(
-                                icon = Icons.Rounded.EditNote,
-                                label = "Ghi chú",
-                                tint = MaterialTheme.colorScheme.primary,
-                                onClick = { onEditNote(item.listing.id, item.savedNote) }
-                            )
-                            GlassActionPill(
-                                icon = Icons.Rounded.BookmarkRemove,
-                                label = "Bỏ lưu",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = { onRemoveSaved(item.listing.id) }
-                            )
-                        }
+                        GlassActionPill(
+                            icon = Icons.Rounded.EditNote,
+                            label = "Ghi chú",
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onEditNote(item.listing.id, item.savedNote) }
+                        )
                     }
                 }
             }
