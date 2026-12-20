@@ -69,7 +69,15 @@ sealed interface DraftPrep {
     /** [send] is the only place anything is written; the controller calls it after the user taps Gửi. */
     data class Card(val title: String, val body: String, val send: suspend () -> GatewayResult) : DraftPrep
     data class Ask(val text: String, val chips: List<ChatChip> = emptyList()) : DraftPrep
+
+    /**
+     * A light, reversible change with no card (ticking a shopping item): [run] does it and reads the result back, and
+     * [LightOutcome.undo] puts it back for the "Hoàn tác" button. [name] labels the undo line.
+     */
+    data class Light(val name: String, val run: suspend () -> LightOutcome) : DraftPrep
 }
+
+data class LightOutcome(val result: GatewayResult, val undo: (suspend () -> Unit)? = null)
 
 interface DraftGateway {
     /** Reads what is needed (own listings, own profile) and builds the card; never writes. */

@@ -20,7 +20,8 @@ object SearchFilterMapper {
     private val districtNumber = Regex("""^(?:quan|q\.?|district|dist\.?)\s*(\d{1,2})$""")
     private val listSplit = Regex("""\s*(?:,|;|/|\bva\b|\band\b)\s*""")
     private val plainThousands = Regex("""^\d{1,3}([.,]\d{3})+$""")
-    private val withUnit = Regex("""^(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan)?$""")
+    // "1tr2" = 1,2 triệu and "2 trieu ruoi" = 2,5 triệu: a digit run right after the unit is the fraction, "ruoi" adds a half
+    private val withUnit = Regex("""^(\d+(?:[.,]\d+)?)\s*(?:(tr|trieu|m|k|nghin|ngan)(?:(\d+)|\s*(ruoi))?)?$""")
 
     fun fromArgs(args: Map<String, String?>): SearchSpec {
         val districtWords = splitList(args[ARG_DISTRICT])
@@ -91,7 +92,9 @@ object SearchFilterMapper {
         if (text.isEmpty()) return null
         if (plainThousands.matches(text)) return text.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0 }
         val m = withUnit.matchEntire(text) ?: return text.toDoubleOrNull()?.let(::scaleBare)
-        val number = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        var number = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        if (m.groupValues[3].isNotEmpty()) number += ("0." + m.groupValues[3]).toDouble()
+        if (m.groupValues[4].isNotEmpty()) number += 0.5
         val value = when (m.groupValues[2]) {
             "tr", "trieu", "m" -> number * 1_000_000
             "k", "nghin", "ngan" -> number * 1_000

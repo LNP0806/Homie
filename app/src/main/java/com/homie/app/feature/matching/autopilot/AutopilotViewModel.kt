@@ -10,7 +10,7 @@ import javax.inject.Inject
 
 /** Owns the [AutopilotController] and the chat panel's open/collapsed state; the host binds itself through [bindHost]. */
 @HiltViewModel
-class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner, gateway: RepositoryMatchingGateway, drafts: RepositoryDraftGateway) : ViewModel() {
+class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner, gateway: RepositoryMatchingGateway, drafts: RepositoryDraftGateway, modules: RepositoryModuleGateway) : ViewModel() {
 
     private var host: AutopilotHost? = null
 
@@ -26,7 +26,7 @@ class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner, gateway:
 
     val bus = AutopilotCommandBus()
 
-    private val controller = AutopilotController(planner, viewModelScope, hostProxy, bus, gateway, drafts)
+    private val controller = AutopilotController(planner, viewModelScope, hostProxy, bus, gateway, drafts, modules)
 
     val entries: StateFlow<List<ChatEntry>> = controller.entries
     val run: StateFlow<AutopilotRun> = controller.run

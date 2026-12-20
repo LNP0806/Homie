@@ -107,7 +107,8 @@ object ForbiddenZone {
     private val phrases = listOf(
         "xoa tai khoan", "xoa nick", "huy tai khoan", "dong tai khoan", "delete account", "delete my account",
         "thanh toan", "chuyen tien", "chuyen khoan", "payment", "the ngan hang", "the tin dung",
-        "mat khau", "password", "otp"
+        "mat khau", "password", "otp",
+        "xoa nguoi dung", "xoa user", "delete user", "xoa tai khoan nguoi dung"
     )
 
     fun matches(command: String): Boolean {

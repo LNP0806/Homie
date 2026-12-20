@@ -30,6 +30,9 @@ sealed interface AutopilotAction {
     /** A write of the user's own listing or profile; runs only after the user taps Gửi on a confirmation card. */
     data class Draft(val request: DraftRequest) : AutopilotAction
 
+    /** A write in Phòng chung / Nhóm thuê chung / Admin; runs only after Gửi on a card, or at once when it is a light toggle. */
+    data class Module(val request: ModuleRequest) : AutopilotAction
+
     /** The user asked to do something no tool can do ([what], Vietnamese); said honestly, never shown as done. */
     data class Unsupported(val what: String) : AutopilotAction
 
@@ -48,6 +51,23 @@ fun AutopilotAction.title(): String = when (this) {
         is DraftRequest.CreateListing -> if (request.asDraft) "Lưu nháp tin đăng" else "Đăng tin"
         is DraftRequest.EditListing -> "Sửa tin đăng"
         is DraftRequest.EditProfile -> "Cập nhật hồ sơ"
+    }
+    is AutopilotAction.Module -> when (val r = request) {
+        is ColivingRequest -> when (r) {
+            is ColivingRequest.AddExpense -> "Thêm khoản chi ${r.title}"
+            is ColivingRequest.Settle -> "Thanh toán nợ với ${r.person}"
+            is ColivingRequest.AddChore -> "Thêm việc nhà ${r.title}"
+            is ColivingRequest.CompleteChore -> "Hoàn thành việc nhà"
+            is ColivingRequest.AddNote -> "Thêm ghi chú"
+            is ColivingRequest.AddShopping -> "Thêm ${r.item} vào danh sách mua sắm"
+            is ColivingRequest.ToggleShopping -> if (r.checked) "Đánh dấu đã mua ${r.item}" else "Bỏ đánh dấu ${r.item}"
+            is ColivingRequest.VotePoll -> "Bình chọn"
+            ColivingRequest.SignAgreement -> "Ký thỏa thuận"
+        }
+        is SquadRequest.Create -> "Tạo nhóm ${r.name}"
+        is SquadRequest.Pin -> "Ghim tin vào nhóm"
+        is SquadRequest.Vote -> "Bầu chọn tin trong nhóm"
+        is AdminRequest.Act -> "Quản trị: ${r.target}"
     }
     is AutopilotAction.Unsupported -> "Chưa làm được: $what"
     is AutopilotAction.ExplorerAct -> when (kind) {

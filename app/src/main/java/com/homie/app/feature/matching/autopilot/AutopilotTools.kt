@@ -29,6 +29,9 @@ object AutopilotTools {
     const val CREATE_LISTING = "create_listing"
     const val EDIT_LISTING = "edit_listing"
     const val EDIT_PROFILE = "edit_profile"
+    const val COLIVING_ACTION = "coliving_action"
+    const val SQUAD_ACTION = "squad_action"
+    const val ADMIN_ACTION = "admin_action"
     const val ARG_TAB = "tab"
     const val MATCHING_ACTION = "matching_action"
     const val ARG_KIND = "kind"
@@ -176,6 +179,48 @@ object AutopilotTools {
                 ToolParam(DraftMapper.ARG_MIN_BUDGET, "Ngân sách thấp nhất mỗi tháng như người dùng nói.", required = false),
                 ToolParam(DraftMapper.ARG_MAX_BUDGET, "Ngân sách cao nhất mỗi tháng như người dùng nói.", required = false),
                 ToolParam(DraftMapper.ARG_DISTRICTS, "Quận ưa thích, cách nhau bằng dấu phẩy.", required = false)
+            )
+        ),
+        ToolSpec(
+            COLIVING_ACTION,
+            "Việc trong phòng chung đang ở: thêm khoản chi, thanh toán nợ, thêm hoặc hoàn thành việc nhà, ghi chú, danh sách mua sắm, bình chọn, ký thỏa thuận. " +
+                "App hiện thẻ xác nhận (trừ đánh dấu đã mua chạy ngay). Chỉ truyền điều người dùng nói, không tự điền số tiền hay thứ trong tuần.",
+            listOf(
+                ToolParam(ARG_KIND, "Loại việc.", enumValues = ColivingKind.entries.map { it.id }),
+                ToolParam(ColivingMapper.ARG_TITLE, "Tên khoản chi hoặc việc nhà (tiền điện, đổ rác...).", required = false),
+                ToolParam(ColivingMapper.ARG_AMOUNT, "Số tiền đúng như người dùng nói (600k, 1tr2, 600.000).", required = false),
+                ToolParam(ColivingMapper.ARG_PAYER, "Người đã trả, để trống nếu là chính người dùng.", required = false),
+                ToolParam(ColivingMapper.ARG_SPLIT_WITH, "Tên những người chia khoản chi, cách nhau bằng dấu phẩy; để trống nếu chia đều cả phòng.", required = false),
+                ToolParam(ColivingMapper.ARG_PERSON, "Tên người liên quan (thanh toán nợ với ai, giao việc cho ai).", required = false),
+                ToolParam(ColivingMapper.ARG_DAY, "Thứ trong tuần 1 = Thứ 2 .. 7 = Chủ nhật, chỉ khi người dùng nói.", integer = true, required = false),
+                ToolParam(ColivingMapper.ARG_TEXT, "Nội dung ghi chú.", required = false),
+                ToolParam(ColivingMapper.ARG_ITEM, "Tên món trong danh sách mua sắm.", required = false),
+                ToolParam(ColivingMapper.ARG_QUANTITY, "Số lượng món (mặc định 1).", required = false),
+                ToolParam(ColivingMapper.ARG_CHECKED, "true = đánh dấu đã mua, false = bỏ đánh dấu.", enumValues = listOf("true", "false"), required = false),
+                ToolParam(ColivingMapper.ARG_POLL, "Câu hỏi (hoặc một phần) của cuộc bình chọn.", required = false),
+                ToolParam(ColivingMapper.ARG_OPTION, "Phương án được chọn.", required = false)
+            )
+        ),
+        ToolSpec(
+            SQUAD_ACTION,
+            "Việc với nhóm thuê chung: tạo nhóm, ghim một tin vào nhóm, bầu chọn tin đã ghim. App hiện thẻ xác nhận.",
+            listOf(
+                ToolParam(ARG_KIND, "Loại việc.", enumValues = SquadKind.entries.map { it.id }),
+                ToolParam(SquadMapper.ARG_NAME, "Tên nhóm.", required = false),
+                ToolParam(SquadMapper.ARG_MAX, "Số thành viên tối đa nếu người dùng nói.", integer = true, required = false),
+                ToolParam(SquadMapper.ARG_MEMBERS, "Tên những người đã ghép đôi muốn mời, cách nhau bằng dấu phẩy.", required = false),
+                ToolParam(SquadMapper.ARG_LISTING, "Tiêu đề (hoặc một phần) của tin.", required = false),
+                ToolParam(SquadMapper.ARG_SQUAD, "Tên nhóm, để trống nếu người dùng chỉ có một nhóm.", required = false)
+            )
+        ),
+        ToolSpec(
+            ADMIN_ACTION,
+            "Việc quản trị, chỉ cho tài khoản admin: ẩn hoặc hiện lại tin bị báo cáo, duyệt hoặc từ chối KYC, cấp hoặc thu hồi quyền admin, ẩn hồ sơ người dùng. " +
+                "Không có xoá người dùng. App hiện thẻ xác nhận nêu rõ đối tượng.",
+            listOf(
+                ToolParam(ARG_KIND, "Loại việc.", enumValues = AdminKind.entries.map { it.id }),
+                ToolParam(AdminMapper.ARG_TARGET, "Tiêu đề tin hoặc tên người đúng như người dùng gõ."),
+                ToolParam(AdminMapper.ARG_REASON, "Lý do từ chối KYC, chỉ khi người dùng nói.", required = false)
             )
         ),
         ToolSpec(

@@ -45,6 +45,7 @@ class AutopilotController(
     private val bus: AutopilotCommandBus,
     private val gateway: MatchingGateway = NoMatchingGateway,
     private val drafts: DraftGateway = NoDraftGateway,
+    private val modules: ModuleGateway = NoModuleGateway,
     private val stepGapMs: Long = STEP_GAP_MS,
     private val undoWindowMs: Long = UNDO_WINDOW_MS
 ) {
@@ -306,6 +307,7 @@ class AutopilotController(
             is AutopilotAction.Screen -> return runScreenStep(step.command)
             is AutopilotAction.Heavy -> return runHeavyStep(step.request)
             is AutopilotAction.Draft -> return runDraftStep(step.request)
+            is AutopilotAction.Module -> return runModuleStep(step.request)
             is AutopilotAction.Answer -> add { ChatEntry.Assistant(it, step.text) }
             is AutopilotAction.Rejected -> {
                 add { ChatEntry.Step(it, "Bước không hợp lệ") }
@@ -382,13 +384,38 @@ class AutopilotController(
     }
 
     /** Shows a card for a write of the user's own listing or profile; nothing is written until Gửi. */
-    private suspend fun runDraftStep(request: DraftRequest): String? {
-        when (val prep = drafts.prepare(request)) {
+    private suspend fun runDraftStep(request: DraftRequest): String? =
+        when (val checked = ValueGuard.check(request, currentCommand)) {
+            is Guarded.Ask -> showPrep(DraftPrep.Ask(checked.text, checked.chips))
+            is Guarded.Ok -> showPrep(drafts.prepare(checked.request))
+        }
+
+    /** Same for Phòng chung, Nhóm thuê chung and Admin writes; a light toggle runs at once instead. */
+    private suspend fun runModuleStep(request: ModuleRequest): String? =
+        when (val checked = ValueGuard.check(request, currentCommand)) {
+            is Guarded.Ask -> showPrep(DraftPrep.Ask(checked.text, checked.chips))
+            is Guarded.Ok -> showPrep(modules.prepare(checked.request))
+        }
+
+    private suspend fun showPrep(prep: DraftPrep): String? {
+        when (prep) {
             is DraftPrep.Card -> {
                 val id = add { ChatEntry.Confirm(it, prep.title, prep.body) }
                 pendingHeavy[id] = prep.send
             }
             is DraftPrep.Ask -> add { ChatEntry.Assistant(it, prep.text, prep.chips) }
+            is DraftPrep.Light -> {
+                val outcome = withContext(NonCancellable) { prep.run() }
+                when (val result = outcome.result) {
+                    is GatewayResult.Failed -> return result.message
+                    is GatewayResult.Done -> {
+                        clearUndo()
+                        val id = add { ChatEntry.Step(it, "✓ ${result.text}") }
+                        outcome.undo?.let { undo -> offerUndo(id, prep.name, null) { scope.launch { undo() } } }
+                        return null
+                    }
+                }
+            }
         }
         haltedByQuestion = true
         return null

@@ -42,6 +42,9 @@ object AutopilotCallMapper {
                 AutopilotTools.CREATE_LISTING -> listOf(DraftMapper.createListing(call.args))
                 AutopilotTools.EDIT_LISTING -> listOf(DraftMapper.editListing(call.args))
                 AutopilotTools.EDIT_PROFILE -> listOf(DraftMapper.editProfile(call.args))
+                AutopilotTools.COLIVING_ACTION -> listOf(ColivingMapper.map(call.args))
+                AutopilotTools.SQUAD_ACTION -> listOf(SquadMapper.map(call.args))
+                AutopilotTools.ADMIN_ACTION -> listOf(AdminMapper.map(call.args))
                 AutopilotTools.CANNOT_DO -> listOf(
                     call.args[AutopilotTools.ARG_WHAT]?.trim()?.takeIf { it.isNotEmpty() }?.let(AutopilotAction::Unsupported)
                         ?: AutopilotAction.Unsupported(DEFAULT_WHAT)
