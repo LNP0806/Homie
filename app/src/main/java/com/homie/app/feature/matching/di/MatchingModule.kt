@@ -25,6 +25,7 @@ import com.homie.app.feature.matching.data.firestore.FirestoreChatRepository
 import com.homie.app.feature.matching.data.firestore.FirestoreMatchRepository
 import com.homie.app.feature.matching.data.firestore.FirestoreReviewRepository
 import com.homie.app.feature.matching.data.firestore.FirestoreSquadRepository
+import com.homie.app.feature.matching.data.firestore.GeminiRestTextGenerator
 import com.homie.app.feature.matching.data.firestore.GeminiTextGenerator
 import dagger.Module
 import dagger.Provides
@@ -93,14 +94,18 @@ object MatchingModule {
         db: FirebaseFirestore?,
         fake: Provider<FakeAiAssistantRepository>
     ): AiAssistantRepository =
-        cloud(mode, db)?.let { FirebaseAiAssistantRepository(it, GeminiTextGenerator()) } ?: fake.get()
+        cloud(mode, db)?.let { db ->
+            // shortcut: a local GEMINI_API_KEY (AI Studio) is embedded in the APK, so it is for debug/demo builds; builds without it use Firebase AI Logic.
+            val generator = BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }?.let(::GeminiRestTextGenerator) ?: GeminiTextGenerator()
+            FirebaseAiAssistantRepository(db, generator)
+        } ?: fake.get()
 
-    /** Autopilot planner: Firebase AI Logic in cloud mode, Gemini REST in FAKE mode with a key, else none. */
+    /** Autopilot planner: Gemini REST when a local AI Studio key is set, else Firebase AI Logic in cloud mode, else none. */
     @Provides
     @Singleton
     fun provideAutopilotPlanner(mode: DataSourceMode, db: FirebaseFirestore?): AutopilotPlanner = when {
-        cloud(mode, db) != null -> FirebaseAutopilotPlanner()
         BuildConfig.GEMINI_API_KEY.isNotBlank() -> GeminiRestAutopilotPlanner(BuildConfig.GEMINI_API_KEY)
+        cloud(mode, db) != null -> FirebaseAutopilotPlanner()
         else -> UnavailableAutopilotPlanner()
     }
 }
