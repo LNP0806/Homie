@@ -201,6 +201,11 @@ class SearchFilterViewModel @Inject constructor(
         }
     }
 
+    /** Replaces the whole draft filter at once (used by the chat autopilot's room search). */
+    fun applyCriteria(criteria: ListingFilterCriteria) {
+        draftCriteria.value = criteria
+    }
+
     fun resetCriteria() {
         draftCriteria.value = ListingFilterCriteria()
         sessionBridge.resetFilter()

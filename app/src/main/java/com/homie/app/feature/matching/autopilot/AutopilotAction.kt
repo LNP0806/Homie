@@ -21,6 +21,12 @@ sealed interface AutopilotAction {
     /** Same as the system Back on the current screen. */
     data object Back : AutopilotAction
 
+    /** A command carried out by the screen at [ScreenCommand.route] (settings switch, room search). */
+    data class Screen(val command: ScreenCommand) : AutopilotAction
+
+    /** The user asked to do something no tool can do ([what], Vietnamese); said honestly, never shown as done. */
+    data class Unsupported(val what: String) : AutopilotAction
+
     /** A call the app refuses to run (unknown function or screen); it fails at its own index when reached. */
     data class Rejected(val name: String, val reason: String) : AutopilotAction
 }
@@ -30,6 +36,8 @@ fun AutopilotAction.title(): String = when (this) {
     is AutopilotAction.Navigate -> "Mở $label"
     is AutopilotAction.Answer -> text
     is AutopilotAction.Rejected -> "Bước không hợp lệ"
+    is AutopilotAction.Screen -> command.title()
+    is AutopilotAction.Unsupported -> "Chưa làm được: $what"
     is AutopilotAction.ExplorerAct -> when (kind) {
         ExplorerKind.LIKE -> "Thích người này"
         ExplorerKind.PASS -> "Bỏ qua người này"
@@ -64,4 +72,14 @@ fun interface AutopilotPlanner {
 /** Used when no AI backend exists: every command is [PlanResult.NoAi]. */
 class UnavailableAutopilotPlanner : AutopilotPlanner {
     override suspend fun plan(command: String): PlanResult = PlanResult.NoAi
+}
+
+/** Text of a screen command in the plan list. */
+fun ScreenCommand.title(): String = when (this) {
+    is ScreenCommand.SetSetting -> when {
+        key.language -> if (value == "en") "Chuyển sang English" else "Chuyển sang Tiếng Việt"
+        value == "on" -> "Bật ${key.label}"
+        else -> "Tắt ${key.label}"
+    }
+    is ScreenCommand.SearchRooms -> "Tìm phòng theo bộ lọc"
 }

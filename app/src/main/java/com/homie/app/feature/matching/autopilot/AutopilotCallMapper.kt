@@ -24,6 +24,12 @@ object AutopilotCallMapper {
                     listOf(direction?.let(AutopilotAction::Scroll) ?: rejectedStep(call.name))
                 }
                 AutopilotTools.GO_BACK -> listOf(AutopilotAction.Back)
+                AutopilotTools.SET_SETTING -> listOf(settingStep(call))
+                AutopilotTools.SEARCH_ROOMS -> listOf(searchStep(call))
+                AutopilotTools.CANNOT_DO -> listOf(
+                    call.args[AutopilotTools.ARG_WHAT]?.trim()?.takeIf { it.isNotEmpty() }?.let(AutopilotAction::Unsupported)
+                        ?: AutopilotAction.Unsupported(DEFAULT_WHAT)
+                )
                 else -> listOf(rejectedStep(call.name))
             }
         }
@@ -31,6 +37,24 @@ object AutopilotCallMapper {
         val answer = text?.trim()?.takeIf { it.isNotEmpty() && calls.isEmpty() }
         return if (answer != null) PlanResult.Planned(listOf(AutopilotAction.Answer(answer))) else PlanResult.NotUnderstood
     }
+
+    /** The value must fit the key: "on"/"off" for a switch, "vi"/"en" for the language; anything else is rejected. */
+    private fun settingStep(call: AutopilotCall): AutopilotAction {
+        val key = SettingKey.byId(call.args[AutopilotTools.ARG_SETTING]) ?: return rejectedStep(call.name)
+        val value = call.args[AutopilotTools.ARG_VALUE]?.trim()?.lowercase()
+        val valid = if (key.language) value == "vi" || value == "en" else value == "on" || value == "off"
+        return if (valid && value != null) AutopilotAction.Screen(ScreenCommand.SetSetting(key, value)) else rejectedStep(call.name)
+    }
+
+    /** A search without any filter just opens the search screen. */
+    private fun searchStep(call: AutopilotCall): AutopilotAction {
+        val spec = SearchFilterMapper.fromArgs(call.args)
+        if (!spec.isEmpty) return AutopilotAction.Screen(ScreenCommand.SearchRooms(spec))
+        val screen = AutopilotCatalog.find("search")!!
+        return AutopilotAction.Navigate(screen.id, screen.route, screen.label)
+    }
+
+    private const val DEFAULT_WHAT = "làm việc này"
 
     private fun rejectedStep(name: String) = AutopilotAction.Rejected(name, AutopilotCatalog.REJECTED_STEP_REASON)
 

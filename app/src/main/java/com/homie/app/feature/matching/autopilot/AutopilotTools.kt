@@ -1,5 +1,7 @@
 package com.homie.app.feature.matching.autopilot
 
+import com.homie.app.feature.listings.model.ListingCatalog
+
 /** Model used for planning by both planners; the assistant chat keeps `GeminiTextGenerator.GEMINI_MODEL`. */
 const val AUTOPILOT_MODEL = "gemini-3.5-flash-lite"
 
@@ -19,6 +21,12 @@ object AutopilotTools {
     const val EXPLORER_ACTION = "explorer_action"
     const val SCROLL = "scroll"
     const val GO_BACK = "go_back"
+    const val SET_SETTING = "set_setting"
+    const val SEARCH_ROOMS = "search_rooms"
+    const val CANNOT_DO = "cannot_do"
+    const val ARG_SETTING = "setting"
+    const val ARG_VALUE = "value"
+    const val ARG_WHAT = "what"
     const val ARG_ACTION = "action"
     const val ARG_COUNT = "count"
     const val ARG_DIRECTION = "direction"
@@ -64,6 +72,37 @@ object AutopilotTools {
             "Cuộn nội dung màn hình hiện tại lên hoặc xuống khoảng một màn.",
             listOf(ToolParam(ARG_DIRECTION, "Hướng cuộn.", enumValues = directionNames.keys.toList()))
         ),
-        ToolSpec(GO_BACK, "Quay lại màn trước, giống nút Back của hệ thống.")
+        ToolSpec(GO_BACK, "Quay lại màn trước, giống nút Back của hệ thống."),
+        ToolSpec(
+            SET_SETTING,
+            "Bật/tắt hoặc đổi một cài đặt ngay trên màn Cài đặt & quyền riêng tư.",
+            listOf(
+                ToolParam(ARG_SETTING, "Cài đặt cần đổi.", enumValues = SettingKey.entries.map { it.id }),
+                ToolParam(ARG_VALUE, "on = bật, off = tắt; với language dùng vi hoặc en.", enumValues = listOf("on", "off", "vi", "en"))
+            )
+        ),
+        ToolSpec(
+            SEARCH_ROOMS,
+            "Tìm phòng: điền bộ lọc trên màn Tìm kiếm & bộ lọc và hiện kết quả. Chỉ truyền các tiêu chí người dùng nói.",
+            listOf(
+                ToolParam(SearchFilterMapper.ARG_DISTRICT, "Quận/khu vực, ví dụ Quận 5, Bình Thạnh; nhiều nơi thì cách nhau bằng dấu phẩy.", required = false),
+                ToolParam(SearchFilterMapper.ARG_MIN_PRICE, "Giá thấp nhất, VND mỗi tháng (4 triệu = 4000000).", integer = true, required = false),
+                ToolParam(SearchFilterMapper.ARG_MAX_PRICE, "Giá cao nhất, VND mỗi tháng (dưới 4 triệu = 4000000).", integer = true, required = false),
+                ToolParam(
+                    SearchFilterMapper.ARG_ROOM_TYPE,
+                    "Loại chỗ ở.",
+                    enumValues = ListingCatalog.roomTypes.map { it.first },
+                    required = false
+                ),
+                ToolParam(SearchFilterMapper.ARG_AMENITY, "Tiện ích cần có, ví dụ Máy lạnh, Wifi.", required = false),
+                ToolParam(SearchFilterMapper.ARG_KEYWORD, "Từ khoá tự do.", required = false),
+                ToolParam(SearchFilterMapper.ARG_SORT, "Cách sắp xếp.", enumValues = SearchFilterMapper.sortNames, required = false)
+            )
+        ),
+        ToolSpec(
+            CANNOT_DO,
+            "Người dùng nhờ LÀM một việc mà không hàm nào làm được. Dùng hàm này thay vì navigate; không bịa là đã làm.",
+            listOf(ToolParam(ARG_WHAT, "Việc đó, ngắn gọn, bắt đầu bằng động từ tiếng Việt (ví dụ: đổi tên hiển thị)."))
+        )
     )
 }

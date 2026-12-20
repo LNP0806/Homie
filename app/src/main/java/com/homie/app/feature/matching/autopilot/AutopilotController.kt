@@ -55,7 +55,8 @@ class AutopilotController(
     private val _mood = MutableStateFlow(RobotMood.IDLE)
     val mood: StateFlow<RobotMood> = _mood.asStateFlow()
 
-    private class UndoToken(val entryId: Long, val name: String, val topCard: String?)
+    /** [inverse] puts a screen setting back; null for a card swipe, which is undone through the Ghép đôi screen. */
+    private class UndoToken(val entryId: Long, val name: String, val topCard: String?, val inverse: (() -> Unit)? = null)
 
     private var job: Job? = null
     private var moodJob: Job? = null
@@ -170,6 +171,12 @@ class AutopilotController(
     fun undo(entryId: Long) {
         if (_run.value.isBusy) return
         val token = undoToken?.takeIf { it.entryId == entryId } ?: return
+        token.inverse?.let { inverse ->
+            clearUndo()
+            inverse()
+            updateEntry(entryId) { (it as ChatEntry.Step).copy(text = "↶ Đã hoàn tác: ${token.name}") }
+            return
+        }
         if (bus.topCardId() != token.topCard) {
             clearUndo()
             return
@@ -184,7 +191,11 @@ class AutopilotController(
         }
     }
 
+    /** Label of the last screen the current run opened, so an unsupported ask can say "đã mở X nhưng chưa…". */
+    private var lastOpened: String? = null
+
     private suspend fun onPlanned(steps: List<AutopilotAction>) {
+        lastOpened = null
         if (steps.all { it is AutopilotAction.Answer }) {
             reply(steps.joinToString("\n") { (it as AutopilotAction.Answer).text }, mood = RobotMood.DONE)
         } else {
@@ -224,9 +235,15 @@ class AutopilotController(
                     add { ChatEntry.Step(it, "✓ Đang mở trò chuyện") }
                 } else {
                     host.navigate(step.route)
+                    lastOpened = step.label
                     add { ChatEntry.Step(it, "✓ Mở ${step.label}") }
                 }
             }
+            is AutopilotAction.Unsupported -> {
+                val opened = lastOpened
+                add { ChatEntry.Assistant(it, if (opened != null) "Mình đã mở $opened nhưng chưa tự ${step.what} được." else "Mình chưa tự ${step.what} được.") }
+            }
+            is AutopilotAction.Screen -> return runScreenStep(step.command)
             is AutopilotAction.Answer -> add { ChatEntry.Assistant(it, step.text) }
             is AutopilotAction.Rejected -> {
                 add { ChatEntry.Step(it, "Bước không hợp lệ") }
@@ -265,6 +282,26 @@ class AutopilotController(
         return null
     }
 
+    /** Opens the command's screen if needed, waits for it, and records the line only after the screen confirmed the change. */
+    private suspend fun runScreenStep(command: ScreenCommand): String? {
+        if (host.currentRoute() != command.route) {
+            host.navigate(command.route)
+            lastOpened = AutopilotCatalog.screens.firstOrNull { it.route == command.route }?.label
+        }
+        val handler = bus.awaitScreen(command.route) ?: return SCREEN_NOT_READY
+        return withContext(NonCancellable) {
+            when (val outcome = handler.handle(command)) {
+                is ScreenOutcome.Failed -> outcome.message
+                is ScreenOutcome.Done -> {
+                    clearUndo()
+                    val id = add { ChatEntry.Step(it, "✓ ${outcome.text}") }
+                    outcome.undo?.let { offerUndo(id, command.title(), null, it) }
+                    null
+                }
+            }
+        }
+    }
+
     private fun onCardDone(kind: ExplorerKind, outcome: ExplorerOutcome.Done, topCard: String?) {
         val tail = "${outcome.name} · ${outcome.percent}% hợp"
         when (kind) {
@@ -281,7 +318,7 @@ class AutopilotController(
                     else -> "Siêu thích"
                 }
                 val id = add { ChatEntry.Step(it, "✓ $verb $tail") }
-                if (outcome.matched) add { ChatEntry.Step(it, "🎉 Ghép đôi với ${outcome.name}!") } else offerUndo(id, outcome.name, topCard)
+                if (outcome.matched) add { ChatEntry.Step(it, "🎉 Ghép đôi với ${outcome.name}!") } else offerUndo(id, outcome.name, topCard, null)
             }
         }
     }
@@ -293,8 +330,8 @@ class AutopilotController(
         is ExplorerOutcome.Done -> ""
     }
 
-    private fun offerUndo(entryId: Long, name: String, topCard: String?) {
-        undoToken = UndoToken(entryId, name, topCard)
+    private fun offerUndo(entryId: Long, name: String, topCard: String?, inverse: (() -> Unit)?) {
+        undoToken = UndoToken(entryId, name, topCard, inverse)
         updateEntry(entryId) { (it as ChatEntry.Step).copy(undoable = true) }
         undoTimer = scope.launch {
             var waited = 0L
@@ -302,7 +339,7 @@ class AutopilotController(
                 delay(UNDO_POLL_MS)
                 waited += UNDO_POLL_MS
                 // the user swiped by hand: this line is no longer the last swipe, so its undo would hit another card
-                if (bus.topCardId() != topCard) break
+                if (inverse == null && bus.topCardId() != topCard) break
             }
             if (undoToken?.entryId == entryId) clearUndo()
         }
@@ -355,6 +392,7 @@ class AutopilotController(
         const val NO_BACK = "Không còn màn để quay lại"
         const val NO_CARDS = "Hết người để lướt"
         const val NOT_READY = "Màn Ghép đôi chưa sẵn sàng"
+        const val SCREEN_NOT_READY = "Màn hình chưa sẵn sàng, thử lại nhé."
         const val CANNOT_SCROLL = "Không cuộn được màn này."
     }
 }
