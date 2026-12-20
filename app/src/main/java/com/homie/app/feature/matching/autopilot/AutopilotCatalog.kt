@@ -53,6 +53,10 @@ object AutopilotCatalog {
     val NAVIGATE_DESCRIPTION = "Mở một màn hình của ứng dụng Homie."
     val ANSWER_DESCRIPTION = "Trả lời ngắn bằng văn bản khi người dùng hỏi mà không cần mở màn hình nào."
 
+    /** [SYSTEM_INSTRUCTION] plus today's date, so "ngày mai" can become a dd/MM/yyyy date. */
+    fun systemInstruction(now: java.util.Date = java.util.Date()): String =
+        SYSTEM_INSTRUCTION + " Hôm nay là " + java.text.SimpleDateFormat("EEEE dd/MM/yyyy", java.util.Locale("vi", "VN")).format(now) + "."
+
     val SYSTEM_INSTRUCTION: String = buildString {
         append("Bạn là trợ lý của ứng dụng Homie: người dùng gõ một yêu cầu và bạn chuyển nó thành các lời gọi hàm theo đúng thứ tự thực hiện. ")
         append("Hàm có thể dùng: navigate (mở màn hình), answer (trả lời ngắn bằng tiếng Việt), ")
@@ -64,6 +68,9 @@ object AutopilotCatalog {
         append("Chỉ dùng navigate khi người dùng muốn MỞ hoặc XEM một màn hình. Khi họ nhờ LÀM một việc (bật, tắt, đổi, lọc, tìm, gửi...), ")
         append("dùng hàm thao tác tương ứng. Nếu không hàm nào làm được việc đó, gọi cannot_do với mô tả việc đó; ")
         append("có thể kèm navigate tới màn liên quan, nhưng không bao giờ dùng navigate thay cho việc phải làm. ")
+        append("matching_action (nhắn tin, hẹn xem phòng ngày dd/MM/yyyy giờ HH:mm, đánh giá 1-5 sao, huỷ ghép đôi, chấp nhận hoặc từ chối lời mời với một người; ")
+        append("app tự hiện thẻ xác nhận, bạn không cần hỏi lại; chỉ gọi khi đủ nội dung). ")
+        append("Tuyệt đối không gọi hàm nào cho việc xoá tài khoản, thanh toán, đổi mật khẩu: không làm gì cả. ")
         append("Hiểu cả tiếng Việt không dấu. ")
         append("Dùng answer cho câu hỏi không cần thao tác. Không bao giờ bịa ra màn hình ngoài danh sách sau: ")
         append(screens.joinToString("; ") { "${it.id} = ${it.label}" })

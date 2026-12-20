@@ -47,6 +47,7 @@ class AutopilotActionsTest {
                 is ChatEntry.Assistant -> it.text
                 is ChatEntry.Step -> it.text
                 is ChatEntry.Status -> it.text
+                is ChatEntry.Confirm -> it.title
             }
         }
     }

@@ -27,7 +27,7 @@ class FirebaseAutopilotPlanner(
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = AUTOPILOT_MODEL,
             tools = listOf(Tool.functionDeclarations(AutopilotTools.all.map(::declaration))),
-            systemInstruction = content { text(AutopilotCatalog.SYSTEM_INSTRUCTION) }
+            systemInstruction = content { text(AutopilotCatalog.systemInstruction()) }
         )
     }
 

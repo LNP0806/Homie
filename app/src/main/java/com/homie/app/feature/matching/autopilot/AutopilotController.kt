@@ -43,6 +43,7 @@ class AutopilotController(
     private val scope: CoroutineScope,
     private val host: AutopilotHost,
     private val bus: AutopilotCommandBus,
+    private val gateway: MatchingGateway = NoMatchingGateway,
     private val stepGapMs: Long = STEP_GAP_MS,
     private val undoWindowMs: Long = UNDO_WINDOW_MS
 ) {
@@ -57,6 +58,14 @@ class AutopilotController(
 
     /** [inverse] puts a screen setting back; null for a card swipe, which is undone through the Ghép đôi screen. */
     private class UndoToken(val entryId: Long, val name: String, val topCard: String?, val inverse: (() -> Unit)? = null)
+
+    /** A heavy action drafted on a card, kept until the user taps Gửi or Hủy. */
+    private class PendingHeavy(val request: HeavyRequest, val person: PersonRef)
+
+    private val pendingHeavy = mutableMapOf<Long, PendingHeavy>()
+
+    /** Set by a step that ended the run by asking the user something (a card or a "which one?" question). */
+    private var haltedByQuestion = false
 
     private var job: Job? = null
     private var moodJob: Job? = null
@@ -85,6 +94,7 @@ class AutopilotController(
         undoTimer = null
         undoToken = null
         pending = emptyList()
+        pendingHeavy.clear()
         _run.value = AutopilotRun.Idle
         _mood.value = RobotMood.IDLE
         _entries.value = emptyList()
@@ -97,6 +107,10 @@ class AutopilotController(
         pauseRequested = false
         val mine = ++generation
         add { ChatEntry.User(it, command) }
+        if (ForbiddenZone.matches(command)) {
+            reply(ForbiddenZone.REFUSAL, mood = RobotMood.ERROR)
+            return
+        }
         _run.value = AutopilotRun.Planning(command)
         setMood(RobotMood.WORKING)
         job = scope.launch {
@@ -167,6 +181,31 @@ class AutopilotController(
         if (_run.value is AutopilotRun.Running && uptimeMillis != injectedDownTime) pauseRequested = true
     }
 
+    /** "Gửi" on a confirmation card: only now is anything written. A failure keeps the card so it can be retried. */
+    fun confirm(entryId: Long) {
+        val heavy = pendingHeavy[entryId] ?: return
+        val state = (entries.value.firstOrNull { it.id == entryId } as? ChatEntry.Confirm)?.state
+        if (state != ConfirmState.PENDING && state != ConfirmState.FAILED) return
+        updateEntry(entryId) { (it as ChatEntry.Confirm).copy(state = ConfirmState.SENDING, note = "") }
+        scope.launch {
+            val result = withContext(NonCancellable) { gateway.execute(heavy.request, heavy.person) }
+            when (result) {
+                is GatewayResult.Done -> {
+                    pendingHeavy.remove(entryId)
+                    updateEntry(entryId) { (it as ChatEntry.Confirm).copy(state = ConfirmState.DONE, note = "✓ ${result.text}") }
+                }
+                is GatewayResult.Failed ->
+                    updateEntry(entryId) { (it as ChatEntry.Confirm).copy(state = ConfirmState.FAILED, note = result.message) }
+            }
+        }
+    }
+
+    /** "Hủy" on a confirmation card: nothing is written. */
+    fun dismiss(entryId: Long) {
+        if (pendingHeavy.remove(entryId) == null) return
+        updateEntry(entryId) { (it as ChatEntry.Confirm).copy(state = ConfirmState.CANCELLED, note = "Đã hủy, mình không làm gì cả.") }
+    }
+
     /** "Hoàn tác" on the latest card line, within the undo window. */
     fun undo(entryId: Long) {
         if (_run.value.isBusy) return
@@ -196,6 +235,7 @@ class AutopilotController(
 
     private suspend fun onPlanned(steps: List<AutopilotAction>) {
         lastOpened = null
+        haltedByQuestion = false
         if (steps.all { it is AutopilotAction.Answer }) {
             reply(steps.joinToString("\n") { (it as AutopilotAction.Answer).text }, mood = RobotMood.DONE)
         } else {
@@ -214,6 +254,13 @@ class AutopilotController(
             _run.value = AutopilotRun.Running(i, total)
             val failure = runStep(steps[i])
             currentCoroutineContext().ensureActive()
+            if (haltedByQuestion) {
+                // the rest of the plan is dropped: the user's answer starts a new command
+                pauseRequested = false
+                _run.value = AutopilotRun.Idle
+                flashMood(RobotMood.DONE)
+                return
+            }
             if (failure != null) {
                 add { ChatEntry.Status(it, "Đã dừng ở bước ${i + 1}/$total: $failure", isError = true) }
                 _run.value = AutopilotRun.Idle
@@ -244,6 +291,7 @@ class AutopilotController(
                 add { ChatEntry.Assistant(it, if (opened != null) "Mình đã mở $opened nhưng chưa tự ${step.what} được." else "Mình chưa tự ${step.what} được.") }
             }
             is AutopilotAction.Screen -> return runScreenStep(step.command)
+            is AutopilotAction.Heavy -> return runHeavyStep(step.request)
             is AutopilotAction.Answer -> add { ChatEntry.Assistant(it, step.text) }
             is AutopilotAction.Rejected -> {
                 add { ChatEntry.Step(it, "Bước không hợp lệ") }
@@ -279,6 +327,42 @@ class AutopilotController(
                 if (failure != null) return failure
             }
         }
+        return null
+    }
+
+    /**
+     * Finds the named person and shows a confirmation card; nothing is written here. No match or several matches
+     * end the run with a question (the several ones as chips).
+     */
+    private suspend fun runHeavyStep(request: HeavyRequest): String? {
+        if (request.kind == HeavyKind.CREATE_APPOINTMENT) {
+            val at = com.homie.app.feature.matching.ui.parseAppointmentTime(request.date, request.time)
+            if (at == null || at <= System.currentTimeMillis()) return BAD_APPOINTMENT_TIME
+        }
+        val people = gateway.candidates(request.kind)
+        when (val found = PersonResolver.resolve(request.person, people)) {
+            PersonResolver.Resolution.None -> {
+                val where = if (request.kind == HeavyKind.ACCEPT_REQUEST || request.kind == HeavyKind.DECLINE_REQUEST) {
+                    "trong các lời mời đang chờ"
+                } else {
+                    "trong danh sách ghép đôi"
+                }
+                add { ChatEntry.Assistant(it, "Mình không thấy ${request.person} $where.") }
+            }
+            is PersonResolver.Resolution.Many -> add {
+                ChatEntry.Assistant(
+                    it,
+                    "Bạn muốn nói ${request.person} nào?",
+                    found.people.map { p -> ChatChip(p.name, request.asCommand(p.name)) }
+                )
+            }
+            is PersonResolver.Resolution.One -> {
+                val (title, body) = request.card(found.person.name)
+                val id = add { ChatEntry.Confirm(it, title, body) }
+                pendingHeavy[id] = PendingHeavy(request, found.person)
+            }
+        }
+        haltedByQuestion = true
         return null
     }
 
@@ -392,6 +476,7 @@ class AutopilotController(
         const val NO_BACK = "Không còn màn để quay lại"
         const val NO_CARDS = "Hết người để lướt"
         const val NOT_READY = "Màn Ghép đôi chưa sẵn sàng"
+        const val BAD_APPOINTMENT_TIME = "Ngày giờ hẹn chưa hợp lệ hoặc đã qua (dd/MM/yyyy, HH:mm)."
         const val SCREEN_NOT_READY = "Màn hình chưa sẵn sàng, thử lại nhé."
         const val CANNOT_SCROLL = "Không cuộn được màn này."
     }

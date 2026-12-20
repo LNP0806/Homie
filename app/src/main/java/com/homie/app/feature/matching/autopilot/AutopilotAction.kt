@@ -24,6 +24,9 @@ sealed interface AutopilotAction {
     /** A command carried out by the screen at [ScreenCommand.route] (settings switch, room search). */
     data class Screen(val command: ScreenCommand) : AutopilotAction
 
+    /** A write to Matching data; runs only after the user taps Gửi on a confirmation card. */
+    data class Heavy(val request: HeavyRequest) : AutopilotAction
+
     /** The user asked to do something no tool can do ([what], Vietnamese); said honestly, never shown as done. */
     data class Unsupported(val what: String) : AutopilotAction
 
@@ -37,6 +40,7 @@ fun AutopilotAction.title(): String = when (this) {
     is AutopilotAction.Answer -> text
     is AutopilotAction.Rejected -> "Bước không hợp lệ"
     is AutopilotAction.Screen -> command.title()
+    is AutopilotAction.Heavy -> request.card(request.person).first
     is AutopilotAction.Unsupported -> "Chưa làm được: $what"
     is AutopilotAction.ExplorerAct -> when (kind) {
         ExplorerKind.LIKE -> "Thích người này"

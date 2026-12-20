@@ -24,6 +24,14 @@ object AutopilotTools {
     const val SET_SETTING = "set_setting"
     const val SEARCH_ROOMS = "search_rooms"
     const val CANNOT_DO = "cannot_do"
+    const val MATCHING_ACTION = "matching_action"
+    const val ARG_KIND = "kind"
+    const val ARG_PERSON = "person"
+    const val ARG_TEXT_BODY = "text"
+    const val ARG_DATE = "date"
+    const val ARG_TIME = "time"
+    const val ARG_LOCATION = "location"
+    const val ARG_RATING = "rating"
     const val ARG_SETTING = "setting"
     const val ARG_VALUE = "value"
     const val ARG_WHAT = "what"
@@ -97,6 +105,20 @@ object AutopilotTools {
                 ToolParam(SearchFilterMapper.ARG_AMENITY, "Tiện ích cần có, ví dụ Máy lạnh, Wifi.", required = false),
                 ToolParam(SearchFilterMapper.ARG_KEYWORD, "Từ khoá tự do.", required = false),
                 ToolParam(SearchFilterMapper.ARG_SORT, "Cách sắp xếp.", enumValues = SearchFilterMapper.sortNames, required = false)
+            )
+        ),
+        ToolSpec(
+            MATCHING_ACTION,
+            "Việc ghi dữ liệu với một người đã ghép đôi: nhắn tin, hẹn xem phòng, viết đánh giá, huỷ ghép đôi, chấp nhận hoặc từ chối lời mời. " +
+                "App sẽ hiện thẻ xác nhận, chưa gửi gì cho đến khi người dùng bấm Gửi.",
+            listOf(
+                ToolParam(ARG_KIND, "Loại việc.", enumValues = HeavyKind.entries.map { it.id }),
+                ToolParam(ARG_PERSON, "Tên người đó đúng như người dùng gõ."),
+                ToolParam(ARG_TEXT_BODY, "Nội dung tin nhắn, lời đánh giá hoặc ghi chú hẹn.", required = false),
+                ToolParam(ARG_DATE, "Ngày hẹn dạng dd/MM/yyyy.", required = false),
+                ToolParam(ARG_TIME, "Giờ hẹn dạng HH:mm (24 giờ).", required = false),
+                ToolParam(ARG_LOCATION, "Địa điểm hẹn.", required = false),
+                ToolParam(ARG_RATING, "Số sao từ 1 đến 5 cho đánh giá.", integer = true, required = false)
             )
         ),
         ToolSpec(

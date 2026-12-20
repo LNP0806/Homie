@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homie.app.feature.matching.autopilot.AutopilotRun
+import com.homie.app.feature.matching.autopilot.ConfirmState
 import com.homie.app.feature.matching.autopilot.AutopilotViewModel
 import com.homie.app.feature.matching.autopilot.ChatChip
 import com.homie.app.feature.matching.autopilot.ChatEntry
@@ -106,6 +107,8 @@ fun BoxScope.AutopilotLayer(viewModel: AutopilotViewModel, showRobot: Boolean) {
             onStop = viewModel::stop,
             onResume = viewModel::resume,
             onUndo = viewModel::undo,
+            onConfirm = viewModel::confirm,
+            onDismiss = viewModel::dismiss,
             onCollapse = viewModel::collapse,
             onClose = viewModel::closePanel,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -179,6 +182,8 @@ private fun ChatPanel(
     onStop: () -> Unit,
     onResume: () -> Unit,
     onUndo: (Long) -> Unit,
+    onConfirm: (Long) -> Unit,
+    onDismiss: (Long) -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -245,6 +250,7 @@ private fun ChatPanel(
                         is ChatEntry.User -> UserBubble(entry.text)
                         is ChatEntry.Assistant -> AssistantBubble(entry.text, entry.chips, RobotMood.IDLE, onChip = { onSend(it.message) })
                         is ChatEntry.Step -> StepLine(entry, canUndo = !run.isBusy, onUndo = { onUndo(entry.id) })
+                        is ChatEntry.Confirm -> ConfirmCard(entry, onConfirm = { onConfirm(entry.id) }, onDismiss = { onDismiss(entry.id) })
                         is ChatEntry.Status -> Text(
                             entry.text,
                             style = MaterialTheme.typography.bodyMedium,
@@ -311,6 +317,36 @@ private fun AssistantBubble(text: String, chips: List<ChatChip>, avatarMood: Rob
             if (chips.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     chips.forEach { chip -> AssistChip(onClick = { onChip(chip) }, label = { Text(chip.label) }) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmCard(card: ChatEntry.Confirm, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val open = card.state == ConfirmState.PENDING || card.state == ConfirmState.FAILED
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(card.title, style = MaterialTheme.typography.titleSmall)
+            Text(card.body, style = MaterialTheme.typography.bodyMedium)
+            if (card.note.isNotEmpty()) {
+                Text(
+                    card.note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (card.state == ConfirmState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            if (card.state == ConfirmState.SENDING) Text("Đang gửi…", style = MaterialTheme.typography.bodyMedium)
+            if (open) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onConfirm) { Text(if (card.state == ConfirmState.FAILED) "Gửi lại" else "Gửi") }
+                    OutlinedButton(onClick = onDismiss) { Text("Hủy") }
                 }
             }
         }
