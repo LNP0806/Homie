@@ -32,12 +32,22 @@ data class AppointmentsUiState(
 
 private const val DATE_PATTERN = "dd/MM/yyyy"
 private const val TIME_PATTERN = "HH:mm"
+private val STRICT_DATE_REGEX = Regex("""^\d{2}/\d{2}/\d{4}$""")
+private val STRICT_TIME_REGEX = Regex("""^\d{2}:\d{2}$""")
 
-/** Parses "dd/MM/yyyy" + "HH:mm" in the device time zone; null when either part is not a valid date/time. */
-fun parseAppointmentTime(date: String, time: String): Long? = runCatching {
-    SimpleDateFormat("$DATE_PATTERN $TIME_PATTERN", Locale.US).apply { isLenient = false }
-        .parse("${date.trim()} ${time.trim()}")?.time
-}.getOrNull()
+/** Parses strict "dd/MM/yyyy" + "HH:mm" in the device time zone; null when malformed or invalid. */
+fun parseAppointmentTime(date: String, time: String): Long? {
+    val cleanDate = date.trim()
+    val cleanTime = time.trim()
+    if (!STRICT_DATE_REGEX.matches(cleanDate) || !STRICT_TIME_REGEX.matches(cleanTime)) return null
+    val combined = "$cleanDate $cleanTime"
+    val pos = java.text.ParsePosition(0)
+    val parsed = SimpleDateFormat("$DATE_PATTERN $TIME_PATTERN", Locale.US)
+        .apply { isLenient = false }
+        .parse(combined, pos)
+    if (parsed == null || pos.index != combined.length || pos.errorIndex != -1) return null
+    return parsed.time
+}
 
 fun formatAppointmentDate(millis: Long): String = SimpleDateFormat(DATE_PATTERN, Locale.US).format(Date(millis))
 

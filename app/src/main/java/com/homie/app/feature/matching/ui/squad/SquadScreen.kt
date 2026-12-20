@@ -35,10 +35,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -164,18 +167,19 @@ private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVo
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val totalMembers = detail.squad.memberIds.size.coerceAtLeast(detail.members.size).coerceAtLeast(1)
             detail.squad.pinnedListingIds.forEach { id ->
                 val votes = detail.votesByListing[id] ?: 0
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(id, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         LinearProgressIndicator(
-                            progress = { if (detail.members.isEmpty()) 0f else votes.toFloat() / detail.members.size },
+                            progress = { (votes.toFloat() / totalMembers).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            "$votes/${detail.members.size} phiếu",
+                            "$votes/$totalMembers phiếu",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -196,11 +200,20 @@ private fun SquadCard(detail: SquadDetail, onPin: (String, String) -> Unit, onVo
                         label = { Text("Mã tin đăng") },
                         singleLine = true
                     )
-                    Button(onClick = {
-                        onPin(detail.squad.id, listingId)
+                    Button(
+                        enabled = listingId.isNotBlank(),
+                        onClick = {
+                            onPin(detail.squad.id, listingId.trim())
+                            listingId = ""
+                            pinOpen = false
+                        }
+                    ) { Text("Ghim") }
+                    IconButton(onClick = {
                         listingId = ""
                         pinOpen = false
-                    }) { Text("Ghim") }
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = "Hủy ghim")
+                    }
                 }
             } else {
                 TextButton(onClick = { pinOpen = true }) {
@@ -237,7 +250,10 @@ private fun CreateSquadDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tạo nhóm") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Tên nhóm") }, singleLine = true)
                 Text(
                     "Chọn thành viên từ danh sách đã ghép (tối đa ${SQUAD_MAX_MEMBERS - 1} người)",

@@ -1,8 +1,10 @@
 package com.homie.app.feature.identity.di
 
+import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.homie.app.core.di.DataSourceMode
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.homie.app.feature.identity.data.IdentityAuthRepository
 import com.homie.app.feature.identity.data.IdentityProfileRepository
 import com.homie.app.feature.identity.data.KycVerificationRepository
@@ -38,11 +40,12 @@ object IdentityModule {
     @Provides
     @Singleton
     fun provideIdentityProfileRepository(
+        @ApplicationContext context: Context,
         mode: DataSourceMode,
         db: FirebaseFirestore?,
         fake: Provider<FakeIdentityProfileRepository>
     ): IdentityProfileRepository =
-        cloud(mode, db)?.let(::FirestoreIdentityProfileRepository) ?: fake.get()
+        cloud(mode, db)?.let { FirestoreIdentityProfileRepository(context, it) } ?: fake.get()
 
     @Provides
     @Singleton
@@ -70,11 +73,12 @@ object IdentityModule {
     @Provides
     @Singleton
     fun provideKycVerificationRepository(
+        @ApplicationContext context: Context,
         mode: DataSourceMode,
         db: FirebaseFirestore?,
         fake: Provider<FakeKycVerificationRepository>
     ): KycVerificationRepository =
-        cloud(mode, db)?.let(::FirestoreKycVerificationRepository) ?: fake.get()
+        cloud(mode, db)?.let { FirestoreKycVerificationRepository(context, it) } ?: fake.get()
 
     @Provides
     @Singleton

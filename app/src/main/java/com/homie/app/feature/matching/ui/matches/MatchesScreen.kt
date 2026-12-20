@@ -30,9 +30,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -98,7 +98,7 @@ fun MatchesContent(
     MatchingScaffold(title = "Nhắn tin", userMessage = state.userMessage, onMessageShown = onMessageShown) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Shortcuts(onNavigate)
-            TabRow(selectedTabIndex = state.selectedTab.ordinal) {
+            PrimaryTabRow(selectedTabIndex = state.selectedTab.ordinal) {
                 MatchesTab.entries.forEach { tab ->
                     val count = when (tab) {
                         MatchesTab.MATCHED -> state.matches.size
@@ -117,10 +117,17 @@ fun MatchesContent(
                 state.isLoading -> LoadingState(Modifier.weight(1f))
                 error != null -> ErrorState(error, onRetry, Modifier.weight(1f))
                 else -> when (state.selectedTab) {
-                    MatchesTab.MATCHED -> MatchedList(state.matches, onOpenChat, { unmatchTarget = it }, Modifier.weight(1f))
+                    MatchesTab.MATCHED -> MatchedList(
+                        items = state.matches,
+                        onOpenChat = onOpenChat,
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
+                        onUnmatch = { unmatchTarget = it },
+                        modifier = Modifier.weight(1f)
+                    )
                     MatchesTab.RECEIVED -> RequestList(
                         items = state.received,
                         emptyMessage = "Chưa có yêu cầu nào gửi tới bạn",
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
                         modifier = Modifier.weight(1f)
                     ) { item ->
                         if (item.request.status == RequestStatus.PENDING) {
@@ -131,6 +138,7 @@ fun MatchesContent(
                     MatchesTab.SENT -> RequestList(
                         items = state.sent,
                         emptyMessage = "Bạn chưa gửi yêu cầu nào",
+                        onOpenProfile = { uid -> onNavigate(HomieRoutes.userCompatibility(uid)) },
                         modifier = Modifier.weight(1f)
                     ) { item ->
                         if (item.request.status == RequestStatus.PENDING) {
@@ -162,6 +170,7 @@ fun MatchesContent(
 private fun MatchedList(
     items: List<MatchItem>,
     onOpenChat: (String) -> Unit,
+    onOpenProfile: (String) -> Unit,
     onUnmatch: (MatchItem) -> Unit,
     modifier: Modifier
 ) {
@@ -192,6 +201,13 @@ private fun MatchedList(
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
+                                    text = { Text("Xem hồ sơ") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenProfile(item.otherUser.uid)
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Huỷ ghép") },
                                     onClick = {
                                         menuOpen = false
@@ -211,6 +227,7 @@ private fun MatchedList(
 private fun RequestList(
     items: List<MatchRequestItem>,
     emptyMessage: String,
+    onOpenProfile: (String) -> Unit,
     modifier: Modifier,
     actions: @Composable (MatchRequestItem) -> Unit
 ) {
@@ -220,7 +237,10 @@ private fun RequestList(
     }
     LazyColumn(modifier = modifier, contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(items, key = { it.request.id }) { item ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                onClick = { onOpenProfile(item.otherUser.uid) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         UserAvatar(item.otherUser.displayName, size = 48)

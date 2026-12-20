@@ -780,7 +780,7 @@ private fun PollItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { onVote(index) },
+                    .clickable(enabled = !isSelected) { onVote(index) },
                 shape = RoundedCornerShape(10.dp),
                 color = if (isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
@@ -844,6 +844,8 @@ private fun BoardDialogs(
             var address by remember(household) { mutableStateOf(household.address) }
             var landlord by remember(household) { mutableStateOf(household.landlordContact) }
             var dueDay by remember(household) { mutableStateOf(household.rentDueDay.toString()) }
+            val parsedDay = dueDay.toIntOrNull()
+            val dayInvalid = parsedDay == null || parsedDay !in 1..31
             AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text("Sửa thông tin phòng") },
@@ -855,14 +857,16 @@ private fun BoardDialogs(
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = { Text("Tên phòng") },
+                            label = { Text("Tên phòng *") },
                             singleLine = true,
+                            isError = name.isBlank(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = address,
                             onValueChange = { address = it },
-                            label = { Text("Địa chỉ") },
+                            label = { Text("Địa chỉ *") },
+                            isError = address.isBlank(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -874,16 +878,25 @@ private fun BoardDialogs(
                         )
                         OutlinedTextField(
                             value = dueDay,
-                            onValueChange = { dueDay = it.filter(Char::isDigit) },
-                            label = { Text("Ngày đóng tiền (1-31)") },
+                            onValueChange = { dueDay = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Ngày đóng tiền (1-31) *") },
                             singleLine = true,
+                            isError = dayInvalid,
+                            supportingText = if (dayInvalid) {
+                                { Text("Nhập ngày từ 1 đến 31") }
+                            } else {
+                                null
+                            },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { onUpdateInfo(name, address, landlord, dueDay.toIntOrNull() ?: 5) }) {
+                    Button(
+                        enabled = name.isNotBlank() && address.isNotBlank() && !dayInvalid,
+                        onClick = { onUpdateInfo(name.trim(), address.trim(), landlord.trim(), parsedDay ?: 1) }
+                    ) {
                         Text("Lưu")
                     }
                 },
@@ -904,7 +917,9 @@ private fun BoardDialogs(
                         modifier = Modifier.fillMaxWidth()
                     )
                 },
-                confirmButton = { Button(onClick = { onAddRule(text) }) { Text("Ghim") } },
+                confirmButton = {
+                    Button(enabled = text.isNotBlank(), onClick = { onAddRule(text.trim()) }) { Text("Ghim") }
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -923,7 +938,9 @@ private fun BoardDialogs(
                         modifier = Modifier.fillMaxWidth()
                     )
                 },
-                confirmButton = { Button(onClick = { onAddNote(text) }) { Text("Đăng") } },
+                confirmButton = {
+                    Button(enabled = text.isNotBlank(), onClick = { onAddNote(text.trim()) }) { Text("Đăng") }
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -955,7 +972,11 @@ private fun BoardDialogs(
                         )
                     }
                 },
-                confirmButton = { Button(onClick = { onAddShoppingItem(name, qty) }) { Text("Thêm") } },
+                confirmButton = {
+                    Button(enabled = name.isNotBlank(), onClick = { onAddShoppingItem(name.trim(), qty.trim()) }) {
+                        Text("Thêm")
+                    }
+                },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
             )
         }
@@ -965,6 +986,7 @@ private fun BoardDialogs(
             var opt1 by remember { mutableStateOf("") }
             var opt2 by remember { mutableStateOf("") }
             var opt3 by remember { mutableStateOf("") }
+            val validOpts = listOf(opt1, opt2, opt3).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text("Tạo bình chọn nhanh") },
@@ -980,7 +1002,10 @@ private fun BoardDialogs(
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { onCreatePoll(question, listOf(opt1, opt2, opt3)) }) {
+                    Button(
+                        enabled = question.isNotBlank() && validOpts.size >= 2,
+                        onClick = { onCreatePoll(question.trim(), validOpts) }
+                    ) {
                         Text("Tạo")
                     }
                 },

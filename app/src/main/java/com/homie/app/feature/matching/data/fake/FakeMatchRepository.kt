@@ -85,10 +85,14 @@ class FakeMatchRepository internal constructor(
             state.update { it.copy(swipes = it.swipes + swipe) }
             return AppResult.Success(SwipeOutcome(matchCreated = false))
         }
-        val liked = current.swipes.any {
+        val reverseLiked = current.swipes.any {
             it.fromUserId == targetUserId && it.toUserId == userId && it.action != SwipeAction.PASS
         }
-        if (!liked) {
+        val reverseRequestClosed = current.requests.any {
+            it.fromUserId == targetUserId && it.toUserId == userId &&
+                (it.status == RequestStatus.DECLINED || it.status == RequestStatus.CANCELLED)
+        }
+        if (!reverseLiked || reverseRequestClosed) {
             val request = MatchRequest(
                 id = UUID.randomUUID().toString(),
                 fromUserId = userId,
@@ -133,7 +137,7 @@ class FakeMatchRepository internal constructor(
             .filter { userId in it.userIds }
             .sortedByDescending { it.createdAt }
             .mapNotNull { match ->
-                val otherId = match.userIds.first { it != userId }
+                val otherId = match.userIds.firstOrNull { it != userId } ?: return@mapNotNull null
                 FakeDataset.userById(otherId)?.let { MatchItem(match, it, conversationIdFor(userId, otherId)) }
             }
     }

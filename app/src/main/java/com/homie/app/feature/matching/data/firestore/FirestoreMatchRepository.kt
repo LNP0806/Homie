@@ -107,22 +107,29 @@ class FirestoreMatchRepository(
                     tx.set(swipeRef, swipe)
                     return@runTransaction SwipeOutcome(matchCreated = false)
                 }
-                val liked = reverse.exists() && reverse.getString("action") != SwipeAction.PASS
-                if (!liked) {
+                val reverseLiked = reverse.exists() && reverse.getString("action") != SwipeAction.PASS
+                val reverseRequestRef = if (reverseLiked) {
+                    requests().document(swipeRequestId(targetUserId, userId, reverse.getLong("createdAt") ?: 0L))
+                } else {
+                    null
+                }
+                val reverseRequest = reverseRequestRef?.let { tx.get(it) }
+                val reverseStatus = reverseRequest?.takeIf { it.exists() }?.getString("status")
+                val reverseStillActive = reverseLiked &&
+                    reverseStatus != RequestStatus.DECLINED &&
+                    reverseStatus != RequestStatus.CANCELLED
+                if (!reverseStillActive) {
                     tx.set(swipeRef, swipe)
                     val requestId = swipeRequestId(userId, targetUserId, now)
                     tx.set(requests().document(requestId), requestMap(requestId, userId, targetUserId, score, now))
                     return@runTransaction SwipeOutcome(matchCreated = false)
                 }
 
-                val reverseRequestRef = requests()
-                    .document(swipeRequestId(targetUserId, userId, reverse.getLong("createdAt") ?: 0L))
-                val reverseRequest = tx.get(reverseRequestRef)
                 val matchExists = tx.get(matchRef).exists()
                 val conversationExists = tx.get(conversationRef).exists()
 
                 tx.set(swipeRef, swipe)
-                if (reverseRequest.exists() && reverseRequest.getString("status") == RequestStatus.PENDING) {
+                if (reverseRequestRef != null && reverseRequest != null && reverseRequest.exists() && reverseStatus == RequestStatus.PENDING) {
                     tx.update(reverseRequestRef, "status", RequestStatus.ACCEPTED)
                 }
                 if (!matchExists) tx.set(matchRef, matchMap(userId, targetUserId, score, now))
@@ -165,9 +172,9 @@ class FirestoreMatchRepository(
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .asFlow<Match>()
                 .map { found ->
-                    val others = cache.resolve(found.map { match -> match.userIds.first { it != userId } })
+                    val others = cache.resolve(found.mapNotNull { match -> match.userIds.firstOrNull { it != userId } })
                     found.mapNotNull { match ->
-                        val otherId = match.userIds.first { it != userId }
+                        val otherId = match.userIds.firstOrNull { it != userId } ?: return@mapNotNull null
                         others[otherId]?.let { MatchItem(match, it, conversationIdFor(userId, otherId)) }
                     }
                 }

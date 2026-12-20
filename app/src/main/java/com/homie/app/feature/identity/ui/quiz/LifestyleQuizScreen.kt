@@ -19,7 +19,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +55,7 @@ fun LifestyleQuizScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         onUpdate = viewModel::updateProfile,
         onToggleDistrict = viewModel::toggleDistrict,
         onSave = {
-            viewModel.save { onNavigate(HomieRoutes.userCompatibility()) }
+            viewModel.save { onBack() }
         },
         onMessageShown = viewModel::onMessageShown
     )
@@ -70,11 +72,21 @@ internal fun LifestyleQuizContent(
     onSave: () -> Unit,
     onMessageShown: () -> Unit
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(state.currentStep) {
+        scrollState.scrollTo(0)
+    }
+
     IdentityScaffold(
         title = "Bộ câu hỏi lối sống",
         userMessage = state.userMessage,
         onMessageShown = onMessageShown,
-        onBack = onBack
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = onBack) {
+                Text("Bỏ qua")
+            }
+        }
     ) { padding ->
         if (state.isLoading) {
             LoadingState(modifier = Modifier.padding(padding))
@@ -91,7 +103,7 @@ internal fun LifestyleQuizContent(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
@@ -137,7 +149,7 @@ internal fun LifestyleQuizContent(
                         onClick = onSave,
                         enabled = !state.isSaving,
                         modifier = Modifier.weight(1f)
-                    ) { Text(if (state.isSaving) "Đang lưu..." else "Lưu & Xem % Hợp") }
+                    ) { Text(if (state.isSaving) "Đang lưu..." else "Lưu hồ sơ lối sống") }
                 }
             }
         }
@@ -292,7 +304,8 @@ private fun StepHardConstraints(
             val maxVnd = (range.endInclusive.roundToInt() * 500_000L).coerceAtLeast(minVnd)
             onUpdate { it.copy(minBudgetVnd = minVnd, maxBudgetVnd = maxVnd) }
         },
-        valueRange = 2f..20f
+        valueRange = 2f..20f,
+        steps = 17
     )
 
     Text("Khu vực ưu tiên", style = MaterialTheme.typography.labelLarge)

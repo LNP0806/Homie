@@ -1,11 +1,14 @@
 package com.homie.app.feature.listings.data.firestore
 
+import android.content.Context
 import android.net.Uri
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import com.homie.app.core.data.FirestoreCollections
 import com.homie.app.core.data.asFlow
+import com.homie.app.core.data.encodeImageUriToDataUrl
 import com.homie.app.core.data.firestoreCall
 import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.Listing
@@ -20,7 +23,8 @@ import java.util.UUID
 
 class FirestoreListingRepository(
     private val firestore: FirebaseFirestore?,
-    private val storage: FirebaseStorage?
+    private val storage: FirebaseStorage?,
+    private val appContext: Context? = null
 ) : ListingRepository {
 
     private fun listingsRef() = firestore?.collection(FirestoreCollections.LISTINGS)
@@ -66,12 +70,38 @@ class FirestoreListingRepository(
         val ref = requireNotNull(listingsRef()) { "Firestore chưa được cấu hình" }
         require(listing.id.isNotBlank()) { "Thiếu mã tin đăng" }
         val scamCheck = ScamHeuristicDetector.evaluate(listing)
+        val now = System.currentTimeMillis()
         val updated = listing.copy(
             aiScamFlagged = scamCheck.isFlagged,
             aiScamReason = scamCheck.summaryReason,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
-        ref.document(updated.id).set(updated).await()
+        ref.document(updated.id).update(
+            mapOf(
+                "type" to updated.type,
+                "title" to updated.title,
+                "description" to updated.description,
+                "pricePerMonthVnd" to updated.pricePerMonthVnd,
+                "depositVnd" to updated.depositVnd,
+                "areaSqm" to updated.areaSqm,
+                "roomType" to updated.roomType,
+                "currentOccupants" to updated.currentOccupants,
+                "maxOccupants" to updated.maxOccupants,
+                "amenities" to updated.amenities,
+                "imageUrls" to updated.imageUrls,
+                "address" to updated.address,
+                "district" to updated.district,
+                "latitude" to updated.latitude,
+                "longitude" to updated.longitude,
+                "preferredGender" to updated.preferredGender,
+                "minAge" to updated.minAge,
+                "maxAge" to updated.maxAge,
+                "status" to updated.status,
+                "aiScamFlagged" to updated.aiScamFlagged,
+                "aiScamReason" to updated.aiScamReason,
+                "updatedAt" to updated.updatedAt
+            )
+        ).await()
         updated
     }
 
@@ -106,23 +136,43 @@ class FirestoreListingRepository(
 
     override suspend fun uploadListingImages(listingId: String, imageUris: List<String>): AppResult<List<String>> =
         firestoreCall {
+            val capped = imageUris.take(10)
+            val localCount = capped.count { !isRemoteOrInlineImage(it) }
+            val inlineBudgetBytes = (550_000 / localCount.coerceAtLeast(1)).coerceIn(45_000, 120_000)
             val resolved = mutableListOf<String>()
-            // Storage is touched only when a local file must be uploaded, so posting without images never needs a bucket.
-            val storageRef by lazy {
-                try {
-                    checkNotNull(storage) { "storage unavailable" }.reference
-                } catch (e: IllegalStateException) {
-                    throw IllegalStateException("Chưa thể tải ảnh lên: dịch vụ lưu trữ ảnh chưa sẵn sàng", e)
-                }
-            }
-            imageUris.take(10).forEachIndexed { index, rawUri ->
-                if (rawUri.startsWith("http://") || rawUri.startsWith("https://")) {
+            var storageBucketUnavailable = storage == null
+
+            capped.forEachIndexed { index, rawUri ->
+                if (isRemoteOrInlineImage(rawUri)) {
                     resolved += rawUri
                 } else {
-                    val fileRef = storageRef.child("listings/$listingId/${index}_${UUID.randomUUID()}.jpg")
-                    resolved += fileRef.uploadImage(Uri.parse(rawUri))
+                    val uri = Uri.parse(rawUri)
+                    var uploaded: String? = null
+                    if (!storageBucketUnavailable && storage != null) {
+                        try {
+                            val fileRef = storage.reference.child("listings/$listingId/${index}_${UUID.randomUUID()}.jpg")
+                            uploaded = fileRef.uploadImage(uri)
+                        } catch (_: StorageException) {
+                            // Spark-plan projects without a provisioned Cloud Storage bucket return 404;
+                            // fall back to compressed inline data URLs so posting works seamlessly.
+                            storageBucketUnavailable = true
+                        }
+                    }
+                    resolved += uploaded ?: run {
+                        val ctx = appContext ?: storage?.app?.applicationContext
+                            ?: throw IllegalStateException("Chưa thể tải ảnh lên: dịch vụ lưu trữ ảnh chưa sẵn sàng")
+                        encodeImageUriToDataUrl(
+                            context = ctx,
+                            rawUriOrUrl = uri.toString(),
+                            maxDimensionPx = 640,
+                            maxBytes = inlineBudgetBytes
+                        )
+                    }
                 }
             }
             resolved
         }
+
+    private fun isRemoteOrInlineImage(value: String): Boolean =
+        value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:image/")
 }

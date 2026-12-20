@@ -15,7 +15,7 @@ data class CompatibilityBreakdown(
 
 /**
  * Shared roommate compatibility algorithm described in Proposal-Mobile.md:
- * - Normalizes each lifestyle criterion to [0.0, 1.0].
+ * - Normalizes each lifestyle criterion to [0.0, 1.0] (safely handling NaN/Infinity).
  * - Computes weighted similarity using the average importance weight of both users.
  * - Evaluates hard constraints (gender preference, budget overlap, preferred districts).
  */
@@ -29,22 +29,30 @@ object CompatibilityCalculator {
     ): CompatibilityBreakdown {
         val hardIssues = mutableListOf<String>()
 
-        if (profileA.preferredGender != "any" && genderB != "any" && profileA.preferredGender != genderB) {
+        val normGenderA = genderA.normalizeGender()
+        val normGenderB = genderB.normalizeGender()
+        val prefA = profileA.preferredGender.normalizeGender()
+        val prefB = profileB.preferredGender.normalizeGender()
+
+        if (prefA != "any" && normGenderB != "any" && prefA != normGenderB) {
             hardIssues += "Khác tiêu chí giới tính mong muốn"
         }
-        if (profileB.preferredGender != "any" && genderA != "any" && profileB.preferredGender != genderA) {
+        if (prefB != "any" && normGenderA != "any" && prefB != normGenderA) {
             hardIssues += "Đối phương có tiêu chí giới tính khác"
         }
 
-        val budgetOverlap = min(profileA.maxBudgetVnd, profileB.maxBudgetVnd) >=
-            max(profileA.minBudgetVnd, profileB.minBudgetVnd)
+        val minA = min(profileA.minBudgetVnd, profileA.maxBudgetVnd)
+        val maxA = max(profileA.minBudgetVnd, profileA.maxBudgetVnd)
+        val minB = min(profileB.minBudgetVnd, profileB.maxBudgetVnd)
+        val maxB = max(profileB.minBudgetVnd, profileB.maxBudgetVnd)
+        val budgetOverlap = maxA <= 0L || maxB <= 0L || min(maxA, maxB) >= max(minA, minB)
         if (!budgetOverlap) {
             hardIssues += "Khoảng ngân sách không giao nhau"
         }
 
-        val districtOverlap = profileA.preferredDistricts.isEmpty() ||
-            profileB.preferredDistricts.isEmpty() ||
-            profileA.preferredDistricts.any { it in profileB.preferredDistricts }
+        val districtsA = profileA.preferredDistricts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val districtsB = profileB.preferredDistricts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val districtOverlap = districtsA.isEmpty() || districtsB.isEmpty() || districtsA.any { it in districtsB }
         if (!districtOverlap) {
             hardIssues += "Khu vực mong muốn không trùng nhau"
         }
@@ -66,9 +74,9 @@ object CompatibilityCalculator {
         val breakdownMap = LinkedHashMap<String, Int>()
 
         for (c in criteria) {
-            val similarity = (1.0 - abs(c.valueA.coerceIn(0.0, 1.0) - c.valueB.coerceIn(0.0, 1.0))).coerceIn(0.0, 1.0)
+            val similarity = (1.0 - abs(c.valueA.safeUnit() - c.valueB.safeUnit())).safeUnit(0.0)
             breakdownMap[c.key] = (similarity * 100.0).roundToInt()
-            val effectiveWeight = c.weight.coerceAtLeast(0.1)
+            val effectiveWeight = c.weight.safeUnit(0.5).coerceAtLeast(0.1)
             weightedSimilaritySum += similarity * effectiveWeight
             totalWeight += effectiveWeight
         }
@@ -80,7 +88,7 @@ object CompatibilityCalculator {
         }
 
         val penalty = if (hardIssues.isEmpty()) 1.0 else 0.7
-        val finalScore = (rawPercent * penalty).roundToInt().coerceIn(0, 100)
+        val finalScore = (rawPercent * penalty).let { if (it.isFinite()) it.roundToInt() else 0 }.coerceIn(0, 100)
 
         return CompatibilityBreakdown(
             overallScorePercent = finalScore,
@@ -90,6 +98,11 @@ object CompatibilityCalculator {
         )
     }
 
+    private fun String.normalizeGender(): String = trim().lowercase().ifBlank { "any" }
+
+    private fun Double.safeUnit(default: Double = 0.5): Double =
+        if (isFinite()) coerceIn(0.0, 1.0) else default
+
     private fun avgWeight(w1: Double, w2: Double): Double =
-        ((w1.coerceIn(0.0, 1.0) + w2.coerceIn(0.0, 1.0)) / 2.0)
+        (w1.safeUnit() + w2.safeUnit()) / 2.0
 }

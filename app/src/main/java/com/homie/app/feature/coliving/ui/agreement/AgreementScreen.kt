@@ -49,7 +49,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +84,7 @@ fun AgreementScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     AgreementContent(
         state = state,
@@ -94,16 +99,22 @@ fun AgreementScreen(
             val household = state.household
             val agreement = state.selectedAgreement
             if (household != null && agreement != null) {
-                runCatching {
-                    val shareIntent = AgreementPdfExporter.exportAndCreateShareIntent(
-                        context = context,
-                        household = household,
-                        agreement = agreement,
-                        members = state.members
-                    )
-                    context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ thoả thuận PDF"))
-                }.onFailure {
-                    viewModel.notifyMessage("Không xuất được PDF: ${it.message}")
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            AgreementPdfExporter.exportAndCreateShareIntent(
+                                context = context,
+                                household = household,
+                                agreement = agreement,
+                                members = state.members
+                            )
+                        }
+                    }
+                    result.onSuccess { shareIntent ->
+                        context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ thoả thuận PDF"))
+                    }.onFailure {
+                        viewModel.notifyMessage("Không xuất được PDF: ${it.message}")
+                    }
                 }
             }
         },
@@ -163,8 +174,10 @@ internal fun AgreementContent(
             )
             else -> {
                 val hasUserSigned = state.currentUserId in selected.signaturesByUser
+                val memberIds = state.members.map { it.uid }.toSet()
+                val signedMemberCount = selected.signaturesByUser.keys.count { it in memberIds }
                 val totalMembers = state.members.size.coerceAtLeast(1)
-                val signProgress = (selected.signaturesByUser.size.toFloat() / totalMembers.toFloat()).coerceIn(0f, 1f)
+                val signProgress = (signedMemberCount.toFloat() / totalMembers.toFloat()).coerceIn(0f, 1f)
 
                 LazyColumn(
                     modifier = Modifier
@@ -235,7 +248,7 @@ internal fun AgreementContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "${selected.signaturesByUser.size}/${state.members.size} thành viên",
+                                        text = "$signedMemberCount/${state.members.size} thành viên",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -249,14 +262,20 @@ internal fun AgreementContent(
                                         .clip(CircleShape)
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    val isFullySigned = selected.status == AgreementStatus.ACTIVE
                                     Button(
                                         onClick = { onOpenDialog(AgreementDialog.SIGN) },
+                                        enabled = !isFullySigned,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = if (hasUserSigned) "Ký lại" else "Ký điện tử",
+                                            text = when {
+                                                isFullySigned -> "Đã ký đủ"
+                                                hasUserSigned -> "Ký lại"
+                                                else -> "Ký điện tử"
+                                            },
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -389,17 +408,19 @@ internal fun AgreementContent(
                         }
                     }
                 }
-
-                AgreementDialogs(
-                    dialog = state.activeDialog,
-                    agreement = selected,
-                    templates = state.templates,
-                    onDismiss = onDismissDialog,
-                    onCreateFromTemplate = onCreateFromTemplate,
-                    onUpdateTerms = onUpdateTerms,
-                    onSign = onSign
-                )
             }
+        }
+
+        if (state.household != null) {
+            AgreementDialogs(
+                dialog = state.activeDialog,
+                agreement = selected,
+                templates = state.templates,
+                onDismiss = onDismissDialog,
+                onCreateFromTemplate = onCreateFromTemplate,
+                onUpdateTerms = onUpdateTerms,
+                onSign = onSign
+            )
         }
     }
 }
@@ -455,7 +476,7 @@ private fun TermRow(label: String, value: String) {
 @Composable
 private fun AgreementDialogs(
     dialog: AgreementDialog?,
-    agreement: RoommateAgreement,
+    agreement: RoommateAgreement?,
     templates: List<AgreementTemplate>,
     onDismiss: () -> Unit,
     onCreateFromTemplate: (AgreementTemplate, Long, Long) -> Unit,
@@ -464,8 +485,8 @@ private fun AgreementDialogs(
 ) {
     when (dialog) {
         AgreementDialog.PICK_TEMPLATE -> {
-            var rent by remember { mutableStateOf(agreement.monthlyRentVnd.toString()) }
-            var deposit by remember { mutableStateOf(agreement.depositVnd.toString()) }
+            var rent by remember(agreement) { mutableStateOf((agreement?.monthlyRentVnd ?: 0L).takeIf { it > 0L }?.toString().orEmpty()) }
+            var deposit by remember(agreement) { mutableStateOf((agreement?.depositVnd ?: 0L).takeIf { it > 0L }?.toString().orEmpty()) }
             var chosen by remember(templates) { mutableStateOf(templates.firstOrNull()) }
             AlertDialog(
                 onDismissRequest = onDismiss,
@@ -530,6 +551,7 @@ private fun AgreementDialogs(
         }
 
         AgreementDialog.EDIT_TERMS -> {
+            if (agreement == null) return
             var rent by remember(agreement) { mutableStateOf(agreement.monthlyRentVnd.toString()) }
             var deposit by remember(agreement) { mutableStateOf(agreement.depositVnd.toString()) }
             var utility by remember(agreement) { mutableStateOf(agreement.utilitySplitRule) }
@@ -544,9 +566,9 @@ private fun AgreementDialogs(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (agreement.status == AgreementStatus.ACTIVE) {
+                        if (agreement.signaturesByUser.isNotEmpty() || agreement.status == AgreementStatus.ACTIVE) {
                             Text(
-                                text = "Bản này đang hiệu lực. Khi lưu sẽ tạo phiên bản v${agreement.version + 1} và yêu cầu thành viên ký lại.",
+                                text = "Thoả thuận đã có chữ ký xác nhận. Khi lưu sẽ tạo phiên bản v${agreement.version + 1} và yêu cầu thành viên ký lại.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -592,6 +614,7 @@ private fun AgreementDialogs(
         }
 
         AgreementDialog.SIGN -> {
+            if (agreement == null) return
             var signatureData by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = onDismiss,

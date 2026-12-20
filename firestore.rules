@@ -110,11 +110,12 @@ service cloud.firestore {
       }
 
       // Admins read every match (the dashboard counts them); they never write one.
+      // Check party ownership before isAdmin() so regular users don't pay an extra get() or fail if users/{uid} is missing.
       allow read: if isSignedIn()
-        && (isAdmin()
-          || (resource == null
+        && ((resource == null
             ? idNamesCaller(matchId, 'match_')
-            : request.auth.uid in resource.data.userIds));
+            : request.auth.uid in resource.data.userIds)
+          || isAdmin());
 
       allow create: if isSignedIn()
         && request.resource.data.userIds is list
@@ -183,11 +184,15 @@ service cloud.firestore {
       allow delete: if false;
 
       match /messages/{messageId} {
+        function conversationExists() {
+          return exists(docPath('conversations', conversationId));
+        }
+
         function participants() {
           return get(docPath('conversations', conversationId)).data.participantIds;
         }
 
-        allow read: if isSignedIn() && request.auth.uid in participants();
+        allow read: if isSignedIn() && conversationExists() && request.auth.uid in participants();
 
         // A call-log row ("type" == "call") is written only together with the call reaching its terminal state:
         // its id is `call_{callId}`, so a second row for the same call would be an update, which is denied.
@@ -223,9 +228,10 @@ service cloud.firestore {
           && request.resource.data.content is string
           && (request.resource.data.get('type', 'text') != 'call' || validCallLog());
 
-        // Recall: the sender flips isRecalled and blanks the content, nothing else.
+        // Recall: the sender flips isRecalled and blanks the content, nothing else. Call logs cannot be recalled.
         allow update: if isSignedIn()
           && resource.data.senderId == request.auth.uid
+          && resource.data.get('type', 'text') != 'call'
           && resource.data.isRecalled == false
           && changedKeys().hasOnly(['isRecalled', 'content'])
           && request.resource.data.isRecalled == true
@@ -455,15 +461,17 @@ service cloud.firestore {
     // ---- Identity & Trust: verifications, blocks, notifications ----
 
     function isAdmin() {
+      let path = docPath('users', request.auth.uid);
       return isSignedIn()
-        && get(docPath('users', request.auth.uid)).data.role == 'admin';
+        && exists(path)
+        && get(path).data.role == 'admin';
     }
 
     // Reports of a listing or a user (written by Identity, Listings and the in-call "Báo cáo"). Only the reporter creates
     // one, as "open"; the reporter reads their own, admins read and moderate all.
     match /reports/{reportId} {
       allow read: if isSignedIn()
-        && (isAdmin() || (resource != null && resource.data.reporterId == request.auth.uid));
+        && ((resource != null && resource.data.reporterId == request.auth.uid) || isAdmin());
       allow create: if isUser(request.resource.data.reporterId)
         && reportId == request.resource.data.id
         && request.resource.data.targetType in ['listing', 'user']
@@ -482,7 +490,7 @@ service cloud.firestore {
 
     match /verifications/{verificationId} {
       allow read: if isSignedIn()
-        && (isAdmin() || (resource != null && resource.data.userId == request.auth.uid));
+        && ((resource != null && resource.data.userId == request.auth.uid) || isAdmin());
       allow create: if isUser(request.resource.data.userId)
         && request.resource.data.status == 'pending';
       allow update: if isAdmin();

@@ -64,17 +64,24 @@ class ReviewsViewModel @Inject constructor(
 
     fun onCommentChange(text: String) = updateForm { it.copy(comment = text) }
 
+    private var isSubmitting = false
+
     fun submit() {
         val uid = session.currentUserIdOrNull() ?: return
         val form = local.value.form ?: return
         val target = form.targetUserId
         val ratings = form.toRatings()
-        if (target == null || ratings == null) return
+        if (target == null || ratings == null || isSubmitting) return
+        isSubmitting = true
         viewModelScope.launch {
-            when (val result = repository.submit(uid, target, ratings, form.comment)) {
-                is AppResult.Success -> local.update { it.copy(form = null, userMessage = "Đã gửi đánh giá") }
-                is AppResult.Error -> updateForm { it.copy(error = result.message) }
-                AppResult.Loading -> Unit
+            try {
+                when (val result = repository.submit(uid, target, ratings, form.comment)) {
+                    is AppResult.Success -> local.update { it.copy(form = null, userMessage = "Đã gửi đánh giá") }
+                    is AppResult.Error -> updateForm { it.copy(error = result.message) }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                isSubmitting = false
             }
         }
     }

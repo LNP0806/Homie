@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,11 +38,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,7 +59,10 @@ import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.model.ListingCatalog
+import com.homie.app.feature.listings.model.ListingSortBy
 import com.homie.app.feature.listings.model.ListingWithMeta
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import com.homie.app.feature.listings.ui.common.ListingCard
 import com.homie.app.feature.listings.ui.common.ListingsScaffold
 import com.homie.app.navigation.HomieRoutes
@@ -114,6 +118,9 @@ internal fun HomeFeedContent(
     onRetry: () -> Unit,
     onMessageShown: () -> Unit
 ) {
+    var overflowMenuOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
     ListingsScaffold(
         title = "Homie • Khám phá",
         userMessage = state.userMessage,
@@ -125,14 +132,39 @@ internal fun HomeFeedContent(
             IconButton(onClick = onOpenMap) {
                 Icon(Icons.Default.Map, contentDescription = "Bản đồ")
             }
-            IconButton(onClick = onOpenMySaved) {
-                Icon(Icons.Default.Bookmarks, contentDescription = "Tin của tôi & Đã lưu")
-            }
-            IconButton(onClick = onOpenReportHistory) {
-                Icon(Icons.Default.History, contentDescription = "Lịch sử & Báo cáo")
-            }
-            IconButton(onClick = onOpenAiAssistant) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = "Trợ lý AI")
+            Box {
+                IconButton(onClick = { overflowMenuOpen = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Thêm tuỳ chọn")
+                }
+                DropdownMenu(
+                    expanded = overflowMenuOpen,
+                    onDismissRequest = { overflowMenuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Default.Bookmarks, contentDescription = null) },
+                        text = { Text("Tin của tôi & Đã lưu") },
+                        onClick = {
+                            overflowMenuOpen = false
+                            onOpenMySaved()
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                        text = { Text("Lịch sử xem & Báo cáo") },
+                        onClick = {
+                            overflowMenuOpen = false
+                            onOpenReportHistory()
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                        text = { Text("Trợ lý AI") },
+                        onClick = {
+                            overflowMenuOpen = false
+                            onOpenAiAssistant()
+                        }
+                    )
+                }
             }
         },
         floatingActionButton = {
@@ -178,15 +210,23 @@ internal fun HomeFeedContent(
                     action = EmptyStateAction("Xóa bộ lọc", onClearAdvancedFilter)
                 )
                 else -> {
-                    val listState = rememberLazyListState()
-                    val shouldLoadMore by remember(state.visibleItems.size, state.canLoadMore) {
-                        derivedStateOf {
+                    LaunchedEffect(listState, state.visibleItems.size, state.canLoadMore) {
+                        if (!state.canLoadMore) return@LaunchedEffect
+                        snapshotFlow {
                             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                            state.canLoadMore && lastVisible >= state.visibleItems.size - 2
+                            lastVisible >= state.visibleItems.size - 2
                         }
+                            .distinctUntilChanged()
+                            .filter { it }
+                            .collect { onLoadMore() }
                     }
-                    LaunchedEffect(shouldLoadMore) {
-                        if (shouldLoadMore) onLoadMore()
+
+                    val sortLabel = when (state.activeSortBy) {
+                        ListingSortBy.PRICE_ASC -> "giá thấp → cao"
+                        ListingSortBy.PRICE_DESC -> "giá cao → thấp"
+                        ListingSortBy.NEWEST -> "mới nhất"
+                        ListingSortBy.NEAREST -> "gần nhất"
+                        else -> "tương thích & khoảng cách"
                     }
 
                     PullToRefreshBox(
@@ -206,7 +246,7 @@ internal fun HomeFeedContent(
                         ) {
                             item(key = "feed_count") {
                                 Text(
-                                    text = "${state.totalMatchedCount} tin phù hợp • xếp hạng theo tương thích & khoảng cách",
+                                    text = "${state.totalMatchedCount} tin phù hợp • xếp hạng theo $sortLabel",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

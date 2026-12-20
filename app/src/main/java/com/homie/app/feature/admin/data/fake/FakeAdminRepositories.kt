@@ -194,13 +194,18 @@ class FakeAdminModerationRepository @Inject constructor(
     ): AppResult<Unit> {
         val report = store.state.value.reports.firstOrNull { it.id == reportId }
             ?: return AppResult.Error("Không tìm thấy báo cáo")
-
-        val newStatus = if (action == ModerationAction.DISMISS) "dismissed" else "resolved"
-        val logEntry = buildString {
-            append("[${action.label}] bởi $adminId")
-            if (note.isNotBlank()) append(": ${note.trim()}")
+        if (action == ModerationAction.HIDE_LISTING && report.targetType != "listing") {
+            return AppResult.Error("Chỉ áp dụng ẩn tin đăng cho báo cáo tin đăng")
         }
 
+        val newStatus = if (action == ModerationAction.DISMISS) "dismissed" else "resolved"
+        val cleanNote = note.trim()
+        val logEntry = buildString {
+            append("[${action.label}] bởi $adminId")
+            if (cleanNote.isNotEmpty()) append(": $cleanNote")
+        }
+
+        var warningNotif: AppNotification? = null
         store.state.update { s ->
             val updatedReports = s.reports.map { r ->
                 if (r.id == reportId) r.copy(status = newStatus, adminActionLog = logEntry) else r
@@ -218,19 +223,45 @@ class FakeAdminModerationRepository @Inject constructor(
             } else {
                 s.users
             }
-            val notif = AppNotification(
-                id = "notif_${store.seq.incrementAndGet()}",
-                userId = report.reporterId,
-                category = "system",
-                title = "Báo cáo vi phạm đã được xử lý",
-                body = "Kết quả: ${action.label}"
-            )
+            val newNotifs = mutableListOf<AppNotification>()
+            if (action == ModerationAction.WARN_USER) {
+                val targetUserId = when (report.targetType) {
+                    "user" -> report.targetId
+                    "listing" -> s.listings.firstOrNull { it.id == report.targetId }?.ownerId.orEmpty()
+                    else -> ""
+                }
+                if (targetUserId.isNotBlank()) {
+                    val warn = AppNotification(
+                        id = "notif_${store.seq.incrementAndGet()}",
+                        userId = targetUserId,
+                        category = "system",
+                        title = "Cảnh cáo vi phạm từ quản trị viên",
+                        body = cleanNote.ifEmpty { "Nội dung hoặc tài khoản của bạn nhận cảnh cáo liên quan đến: ${report.reason}" }
+                    )
+                    warningNotif = warn
+                    newNotifs += warn
+                }
+            }
+            if (report.reporterId.isNotBlank()) {
+                newNotifs += AppNotification(
+                    id = "notif_${store.seq.incrementAndGet()}",
+                    userId = report.reporterId,
+                    category = "system",
+                    title = "Báo cáo vi phạm đã được xử lý",
+                    body = "Kết quả: ${action.label}"
+                )
+            }
             s.copy(
                 reports = updatedReports,
                 listings = updatedListings,
                 users = updatedUsers,
-                notifications = listOf(notif) + s.notifications
+                notifications = newNotifs + s.notifications
             )
+        }
+        warningNotif?.let { warn ->
+            if (identityStore.users.value.any { it.uid == warn.userId }) {
+                identityStore.notifications.update { listOf(warn) + it }
+            }
         }
         return AppResult.Success(Unit)
     }

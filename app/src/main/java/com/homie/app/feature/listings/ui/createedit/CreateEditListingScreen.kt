@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +13,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,9 +65,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.homie.app.core.model.Listing
 import com.homie.app.core.model.ListingType
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.model.HcmLandmark
@@ -222,11 +227,16 @@ internal fun CreateEditListingContent(
             return@ListingsScaffold
         }
 
+        val scrollState = rememberScrollState()
+        LaunchedEffect(state.currentStep) {
+            scrollState.scrollTo(0)
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -395,25 +405,36 @@ private fun StepTwoRoomAndLocation(
         )
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = state.areaText,
-            onValueChange = onAreaChange,
-            label = { Text("Diện tích (m²) *") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
-            singleLine = true
-        )
-        Column(modifier = Modifier.weight(1.4f)) {
-            Text("Số người hiện tại / tối đa", style = MaterialTheme.typography.labelSmall)
+    OutlinedTextField(
+        value = state.areaText,
+        onValueChange = onAreaChange,
+        label = { Text("Diện tích (m²) *") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Số người hiện tại", style = MaterialTheme.typography.labelSmall)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AssistChip(onClick = { onAdjustCurrentOccupants(-1) }, label = { Text("-") })
                 Text("${state.currentOccupants}", fontWeight = FontWeight.SemiBold)
                 AssistChip(onClick = { onAdjustCurrentOccupants(+1) }, label = { Text("+") })
-                Text("/")
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Số người tối đa", style = MaterialTheme.typography.labelSmall)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 AssistChip(onClick = { onAdjustMaxOccupants(-1) }, label = { Text("-") })
                 Text("${state.maxOccupants}", fontWeight = FontWeight.SemiBold)
                 AssistChip(onClick = { onAdjustMaxOccupants(+1) }, label = { Text("+") })
@@ -463,7 +484,8 @@ private fun StepTwoRoomAndLocation(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onPickPhotos) {
             Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-            Text(" Chọn ảnh từ máy")
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Chọn ảnh từ máy")
         }
         OutlinedButton(onClick = onAddSamplePhoto) {
             Text("+ Ảnh mẫu")
@@ -475,8 +497,8 @@ private fun StepTwoRoomAndLocation(
             contentPadding = PaddingValues(vertical = 4.dp)
         ) {
             items(state.imageUris, key = { it }) { uri ->
-                Box(modifier = Modifier.size(88.dp)) {
-                    AsyncImage(
+                Box(modifier = Modifier.size(92.dp)) {
+                    HomieImage(
                         model = uri,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -484,13 +506,29 @@ private fun StepTwoRoomAndLocation(
                             .fillMaxSize()
                             .clip(RoundedCornerShape(10.dp))
                     )
-                    IconButton(
-                        onClick = { onRemovePhoto(uri) },
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(26.dp)
+                            .size(36.dp)
+                            .clickable { onRemovePhoto(uri) }
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", tint = MaterialTheme.colorScheme.error)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                                    CircleShape
+                                )
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Xóa ảnh",
+                                tint = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -592,12 +630,20 @@ private fun StepFourPreview(state: CreateEditListingUiState) {
         ScamWarningBanner(reason = state.scamWarningReasons.joinToString("; "))
     }
 
+    val combinedDescription = buildString {
+        append(state.description.trim())
+        if (state.lifestyleNotes.isNotBlank()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Tiêu chí lối sống: ")
+            append(state.lifestyleNotes.trim())
+        }
+    }
     val previewListing = Listing(
         id = "preview",
-        ownerId = "demo_me",
+        ownerId = "preview_owner",
         type = state.type,
         title = state.title.ifBlank { "(Chưa nhập tiêu đề)" },
-        description = state.description,
+        description = combinedDescription,
         pricePerMonthVnd = state.priceText.toLongOrNull() ?: 0L,
         depositVnd = state.depositText.toLongOrNull() ?: 0L,
         areaSqm = state.areaText.toDoubleOrNull() ?: 20.0,
@@ -642,6 +688,9 @@ private fun StepFourPreview(state: CreateEditListingUiState) {
             Text("• Yêu cầu bạn ở ghép: ${ListingFormatters.formatGenderPreference(state.preferredGender)}, ${state.minAge}–${state.maxAge} tuổi", style = MaterialTheme.typography.bodySmall)
             if (state.selectedAmenities.isNotEmpty()) {
                 Text("• Tiện ích: ${state.selectedAmenities.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (state.lifestyleNotes.isNotBlank()) {
+                Text("• Yêu cầu lối sống: ${state.lifestyleNotes.trim()}", style = MaterialTheme.typography.bodySmall)
             }
         }
     }

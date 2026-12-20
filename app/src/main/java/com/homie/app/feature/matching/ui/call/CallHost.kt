@@ -1,5 +1,6 @@
 package com.homie.app.feature.matching.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +68,7 @@ fun IncomingCallScreen(
     session: com.homie.app.feature.matching.call.CallSession,
     autoAnswer: Boolean = false
 ) {
+    BackHandler(enabled = true) { /* Prevent Back from popping underlying routes while ringing. */ }
     var wantVideo by remember { mutableStateOf(false) }
     val gate = rememberCallPermissionGate { result -> viewModel.accept(wantVideo && result.useCamera, result.notice) }
     LaunchedEffect(autoAnswer) {
@@ -86,7 +88,11 @@ fun IncomingCallScreen(
 
 /** "Đang trong cuộc gọi · 02:10 – Quay lại" shown on app screens while a call runs outside the call screen. */
 @Composable
-fun InCallBar(onReturn: () -> Unit, modifier: Modifier = Modifier) {
+fun InCallBar(
+    onReturn: () -> Unit,
+    modifier: Modifier = Modifier,
+    applyNavBarPadding: Boolean = true
+) {
     val viewModel: CallViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     if (!state.isRunning()) return
@@ -102,8 +108,13 @@ fun InCallBar(onReturn: () -> Unit, modifier: Modifier = Modifier) {
         connectedAt != null -> "Đang trong cuộc gọi · ${formatDuration(elapsed)} – Quay lại"
         else -> "Đang trong cuộc gọi · Quay lại"
     }
+    val rowModifier = if (applyNavBarPadding) {
+        Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)
+    } else {
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+    }
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = modifier.fillMaxWidth().clickable(onClick = onReturn)) {
-        Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Call, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Text(text, modifier = Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.labelLarge)
         }

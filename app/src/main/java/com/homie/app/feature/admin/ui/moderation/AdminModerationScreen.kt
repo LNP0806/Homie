@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -61,6 +64,7 @@ import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.core.ui.components.EmptyState
 import com.homie.app.core.ui.components.ErrorState
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.components.LoadingState
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.admin.data.ModerationAction
@@ -75,6 +79,8 @@ fun AdminModerationScreen(
         state = state,
         onBack = onBack,
         onSelectTab = viewModel::selectTab,
+        onSetOnlyPendingKyc = viewModel::setOnlyPendingKyc,
+        onSetOnlyOpenReports = viewModel::setOnlyOpenReports,
         onApproveKyc = viewModel::approveKyc,
         onOpenRejectDialog = viewModel::openRejectDialog,
         onDismissRejectDialog = viewModel::dismissRejectDialog,
@@ -93,6 +99,8 @@ internal fun AdminModerationContent(
     state: AdminModerationUiState,
     onBack: () -> Unit,
     onSelectTab: (ModerationTab) -> Unit,
+    onSetOnlyPendingKyc: (Boolean) -> Unit,
+    onSetOnlyOpenReports: (Boolean) -> Unit,
     onApproveKyc: (String) -> Unit,
     onOpenRejectDialog: (VerificationRequest) -> Unit,
     onDismissRejectDialog: () -> Unit,
@@ -103,7 +111,7 @@ internal fun AdminModerationContent(
     onMessageShown: () -> Unit,
     onRetry: () -> Unit
 ) {
-    var inspectingKyc by remember { mutableStateOf<Pair<VerificationRequest, String>?>(null) }
+    var inspectingKyc by remember { mutableStateOf<Triple<VerificationRequest, String, String>?>(null) }
 
     AdminScaffold(
         title = "Kiểm duyệt",
@@ -142,18 +150,44 @@ internal fun AdminModerationContent(
 
                     when (state.selectedTab) {
                         ModerationTab.KYC -> {
-                            if (state.verifications.isEmpty()) {
-                                EmptyState("Không có yêu cầu KYC nào.")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = !state.onlyPendingKyc,
+                                        onClick = { onSetOnlyPendingKyc(false) },
+                                        label = { Text("Tất cả (${state.verifications.size})") }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = state.onlyPendingKyc,
+                                        onClick = { onSetOnlyPendingKyc(true) },
+                                        label = { Text("Chờ duyệt (${state.pendingKycCount})") }
+                                    )
+                                }
+                            }
+                            val visibleKyc = state.visibleVerifications
+                            if (visibleKyc.isEmpty()) {
+                                EmptyState(
+                                    if (state.onlyPendingKyc) "Không có yêu cầu KYC chờ duyệt."
+                                    else "Không có yêu cầu KYC nào."
+                                )
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(16.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(state.verifications, key = { it.id }) { req ->
+                                    items(visibleKyc, key = { it.id }) { req ->
                                         KycCard(
                                             request = req,
-                                            onInspectDoc = { docTitle -> inspectingKyc = req to docTitle },
+                                            isSubmitting = state.isSubmitting,
+                                            onInspectDoc = { docTitle, docUrl ->
+                                                inspectingKyc = Triple(req, docTitle, docUrl)
+                                            },
                                             onApprove = { onApproveKyc(req.id) },
                                             onReject = { onOpenRejectDialog(req) }
                                         )
@@ -163,17 +197,41 @@ internal fun AdminModerationContent(
                         }
 
                         ModerationTab.REPORTS -> {
-                            if (state.reports.isEmpty()) {
-                                EmptyState("Không có báo cáo vi phạm nào.")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = !state.onlyOpenReports,
+                                        onClick = { onSetOnlyOpenReports(false) },
+                                        label = { Text("Tất cả (${state.reports.size})") }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = state.onlyOpenReports,
+                                        onClick = { onSetOnlyOpenReports(true) },
+                                        label = { Text("Chờ xử lý (${state.openReportCount})") }
+                                    )
+                                }
+                            }
+                            val visibleReports = state.visibleReports
+                            if (visibleReports.isEmpty()) {
+                                EmptyState(
+                                    if (state.onlyOpenReports) "Không có báo cáo chờ xử lý."
+                                    else "Không có báo cáo vi phạm nào."
+                                )
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(16.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(state.reports, key = { it.id }) { report ->
+                                    items(visibleReports, key = { it.id }) { report ->
                                         ReportCard(
                                             report = report,
+                                            isSubmitting = state.isSubmitting,
                                             onResolve = { onOpenResolveDialog(report) }
                                         )
                                     }
@@ -183,7 +241,12 @@ internal fun AdminModerationContent(
                     }
                 }
 
-                inspectingKyc?.let { (req, docTitle) ->
+                inspectingKyc?.let { (req, docTitle, docUrl) ->
+                    val hasRenderableImage = docUrl.startsWith("http://") ||
+                        docUrl.startsWith("https://") ||
+                        docUrl.startsWith("content://") ||
+                        docUrl.startsWith("file://") ||
+                        docUrl.startsWith("data:image/")
                     AlertDialog(
                         onDismissRequest = { inspectingKyc = null },
                         title = { Text(docTitle) },
@@ -192,32 +255,44 @@ internal fun AdminModerationContent(
                                 modifier = Modifier.verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                if (hasRenderableImage) {
+                                    HomieImage(
+                                        model = docUrl,
+                                        contentDescription = docTitle,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(200.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    )
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
                                     ) {
-                                        Icon(
-                                            imageVector = if (docTitle.contains("Selfie")) Icons.Default.Face else Icons.Default.Badge,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(40.dp),
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "Bản đối chiếu: $docTitle",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "Chế độ dữ liệu mẫu hiển thị thông tin OCR đã trích xuất.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (docTitle.contains("Selfie")) Icons.Default.Face else Icons.Default.Badge,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(40.dp),
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(
+                                                text = "Bản đối chiếu: $docTitle",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "Chưa có ảnh tải lên hoặc đang xem dữ liệu mẫu.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                                 Text("Họ tên (OCR): ${req.extractedFullName.ifBlank { "—" }}", style = MaterialTheme.typography.bodyMedium)
@@ -235,7 +310,7 @@ internal fun AdminModerationContent(
                     var reason by remember(req.id) { mutableStateOf("") }
                     AlertDialog(
                         onDismissRequest = onDismissRejectDialog,
-                        title = { Text("Từ chối KYC: ${req.extractedFullName}") },
+                        title = { Text("Từ chối KYC: ${req.extractedFullName.ifBlank { req.userId }}") },
                         text = {
                             OutlinedTextField(
                                 value = reason,
@@ -246,17 +321,34 @@ internal fun AdminModerationContent(
                             )
                         },
                         confirmButton = {
-                            Button(onClick = { onConfirmReject(req.id, reason) }) { Text("Xác nhận từ chối") }
+                            Button(
+                                onClick = { onConfirmReject(req.id, reason) },
+                                enabled = reason.isNotBlank() && !state.isSubmitting
+                            ) { Text("Xác nhận từ chối") }
                         },
                         dismissButton = { TextButton(onClick = onDismissRejectDialog) { Text("Huỷ") } }
                     )
                 }
 
                 state.resolvingReport?.let { report ->
+                    val availableActions = remember(report.targetType) {
+                        when (report.targetType) {
+                            "listing" -> listOf(
+                                ModerationAction.HIDE_LISTING,
+                                ModerationAction.WARN_USER,
+                                ModerationAction.DISMISS
+                            )
+                            "user" -> listOf(
+                                ModerationAction.WARN_USER,
+                                ModerationAction.SUSPEND_USER,
+                                ModerationAction.BAN_USER,
+                                ModerationAction.DISMISS
+                            )
+                            else -> ModerationAction.entries.filterNot { it == ModerationAction.HIDE_LISTING }
+                        }
+                    }
                     var selectedAction by remember(report.id) {
-                        mutableStateOf(
-                            if (report.targetType == "listing") ModerationAction.HIDE_LISTING else ModerationAction.WARN_USER
-                        )
+                        mutableStateOf(availableActions.first())
                     }
                     var note by remember(report.id) { mutableStateOf("") }
                     AlertDialog(
@@ -272,7 +364,7 @@ internal fun AdminModerationContent(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    ModerationAction.entries.forEach { action ->
+                                    availableActions.forEach { action ->
                                         FilterChip(
                                             selected = selectedAction == action,
                                             onClick = { selectedAction = action },
@@ -290,7 +382,10 @@ internal fun AdminModerationContent(
                             }
                         },
                         confirmButton = {
-                            Button(onClick = { onConfirmResolve(report.id, selectedAction, note) }) {
+                            Button(
+                                onClick = { onConfirmResolve(report.id, selectedAction, note) },
+                                enabled = !state.isSubmitting
+                            ) {
                                 Text("Áp dụng")
                             }
                         },
@@ -305,7 +400,8 @@ internal fun AdminModerationContent(
 @Composable
 private fun KycCard(
     request: VerificationRequest,
-    onInspectDoc: (String) -> Unit,
+    isSubmitting: Boolean,
+    onInspectDoc: (String, String) -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
@@ -363,19 +459,19 @@ private fun KycCard(
                 KycDocTile(
                     label = "CCCD trước",
                     icon = Icons.Default.Image,
-                    onClick = { onInspectDoc("CCCD mặt trước") },
+                    onClick = { onInspectDoc("CCCD mặt trước", request.frontIdImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
                 KycDocTile(
                     label = "CCCD sau",
                     icon = Icons.Default.Image,
-                    onClick = { onInspectDoc("CCCD mặt sau") },
+                    onClick = { onInspectDoc("CCCD mặt sau", request.backIdImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
                 KycDocTile(
                     label = "Selfie",
                     icon = Icons.Default.Face,
-                    onClick = { onInspectDoc("Ảnh Selfie đối chiếu") },
+                    onClick = { onInspectDoc("Ảnh Selfie đối chiếu", request.selfieImageUrl) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -392,12 +488,12 @@ private fun KycCard(
                     modifier = Modifier.padding(top = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(onClick = onApprove, modifier = Modifier.weight(1f)) {
+                    Button(onClick = onApprove, enabled = !isSubmitting, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Duyệt", maxLines = 1, softWrap = false)
                     }
-                    OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = onReject, enabled = !isSubmitting, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Từ chối", maxLines = 1, softWrap = false)
@@ -447,6 +543,7 @@ private fun KycDocTile(
 @Composable
 private fun ReportCard(
     report: Report,
+    isSubmitting: Boolean,
     onResolve: () -> Unit
 ) {
     val isOpen = report.status == "open" || report.status == "reviewing"
@@ -500,7 +597,7 @@ private fun ReportCard(
                 )
             }
             if (isOpen) {
-                Button(onClick = onResolve, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onResolve, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Xử lý vi phạm")
@@ -540,6 +637,8 @@ private fun AdminModerationPreview() {
             ),
             onBack = {},
             onSelectTab = {},
+            onSetOnlyPendingKyc = {},
+            onSetOnlyOpenReports = {},
             onApproveKyc = {},
             onOpenRejectDialog = {},
             onDismissRejectDialog = {},

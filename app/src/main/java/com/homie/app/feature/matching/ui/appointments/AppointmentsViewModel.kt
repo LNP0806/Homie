@@ -57,24 +57,36 @@ class AppointmentsViewModel @Inject constructor(
 
     fun dismissCreateDialog() = local.update { it.copy(dialog = null) }
 
+    private var inFlight = false
+
     /** Validates the form, then creates the appointment; the dialog stays open with a message on failure. */
     fun create(otherUserId: String?, date: String, time: String, location: String, note: String) {
         val uid = session.currentUserIdOrNull() ?: return
+        if (inFlight) return
         val scheduledAt = parseAppointmentTime(date, time)
+        val trimmedLocation = location.trim()
         val error = when {
             otherUserId == null -> "Vui lòng chọn người cùng đi xem phòng"
             scheduledAt == null -> "Ngày giờ không hợp lệ (dd/MM/yyyy, HH:mm)"
+            trimmedLocation.isBlank() -> "Vui lòng nhập địa điểm hẹn"
             else -> null
         }
         if (error != null || otherUserId == null || scheduledAt == null) {
             local.update { it.copy(dialog = CreateAppointmentDialogState(error)) }
             return
         }
+        inFlight = true
         viewModelScope.launch {
-            when (val result = repository.create(uid, otherUserId, scheduledAt, location, note)) {
-                is AppResult.Success -> local.update { it.copy(dialog = null, userMessage = "Đã tạo lịch hẹn") }
-                is AppResult.Error -> local.update { it.copy(dialog = CreateAppointmentDialogState(result.message)) }
-                AppResult.Loading -> Unit
+            try {
+                when (val result = repository.create(uid, otherUserId, scheduledAt, trimmedLocation, note.trim())) {
+                    is AppResult.Success -> local.update { it.copy(dialog = null, userMessage = "Đã tạo lịch hẹn") }
+                    is AppResult.Error -> local.update { l ->
+                        l.copy(dialog = l.dialog?.copy(error = result.message))
+                    }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }
@@ -92,9 +104,15 @@ class AppointmentsViewModel @Inject constructor(
 
     private fun execute(command: suspend (String) -> AppResult<*>) {
         val uid = session.currentUserIdOrNull() ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            val result = command(uid)
-            if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            try {
+                val result = command(uid)
+                if (result is AppResult.Error) local.update { it.copy(userMessage = result.message) }
+            } finally {
+                inFlight = false
+            }
         }
     }
 }

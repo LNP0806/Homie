@@ -5,6 +5,7 @@ import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.model.AppNotification
 import com.homie.app.core.model.LifestyleProfile
 import com.homie.app.core.model.User
+import com.homie.app.core.model.UserRole
 import com.homie.app.core.model.VerificationRequest
 import com.homie.app.core.model.VerificationStatus
 import com.homie.app.feature.identity.data.BlockedUser
@@ -28,6 +29,7 @@ class FakeIdentityStore @Inject constructor() {
                         "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600"
                     ),
                     verificationStatus = VerificationStatus.UNVERIFIED,
+                    role = UserRole.ADMIN,
                     trustScore = 4.9,
                     badges = listOf("Email đã xác thực")
                 )

@@ -1,8 +1,10 @@
 package com.homie.app.feature.listings.di
 
+import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.homie.app.core.di.DataSourceMode
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.homie.app.feature.listings.data.ListingRepository
 import com.homie.app.feature.listings.data.ListingUserDirectoryRepository
 import com.homie.app.feature.listings.data.ReportHistoryRepository
@@ -31,13 +33,14 @@ object ListingsModule {
     @Provides
     @Singleton
     fun provideListingRepository(
+        @ApplicationContext context: Context,
         mode: DataSourceMode,
         firestore: FirebaseFirestore?,
         storage: FirebaseStorage?,
         fake: FakeListingRepository
     ): ListingRepository =
         if (mode == DataSourceMode.FIREBASE && firestore != null) {
-            FirestoreListingRepository(firestore, storage)
+            FirestoreListingRepository(firestore, storage, context)
         } else {
             fake
         }
@@ -71,13 +74,14 @@ object ListingsModule {
     @Provides
     @Singleton
     fun provideReportHistoryRepository(
+        @ApplicationContext context: Context,
         mode: DataSourceMode,
         firestore: FirebaseFirestore?,
         storage: FirebaseStorage?,
         fake: FakeReportHistoryRepository
     ): ReportHistoryRepository =
         if (mode == DataSourceMode.FIREBASE && firestore != null) {
-            FirestoreReportHistoryRepository(firestore, storage)
+            FirestoreReportHistoryRepository(firestore, storage, context)
         } else {
             fake
         }

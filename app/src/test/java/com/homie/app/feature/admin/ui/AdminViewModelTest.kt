@@ -1,6 +1,5 @@
 package com.homie.app.feature.admin.ui
 
-import com.homie.app.feature.identity.data.fake.FakeIdentityStore
 import com.homie.app.core.data.session.DemoSessionRepository
 import com.homie.app.feature.admin.data.CategoryType
 import com.homie.app.feature.admin.data.TimeRangeFilter
@@ -8,6 +7,8 @@ import com.homie.app.feature.admin.data.fake.FakeAdminAnalyticsRepository
 import com.homie.app.feature.admin.data.fake.FakeAdminManagementRepository
 import com.homie.app.feature.admin.data.fake.FakeAdminModerationRepository
 import com.homie.app.feature.admin.data.fake.FakeAdminStore
+import com.homie.app.feature.identity.data.fake.FakeIdentityProfileRepository
+import com.homie.app.feature.identity.data.fake.FakeIdentityStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -36,7 +37,12 @@ class AdminViewModelTest {
     @Test
     fun dashboard_switchesTimeRangeAndLoadsMetrics() = runTest {
         val store = FakeAdminStore()
-        val vm = AdminDashboardViewModel(FakeAdminAnalyticsRepository(store, FakeIdentityStore()))
+        val identityStore = FakeIdentityStore()
+        val vm = AdminDashboardViewModel(
+            session,
+            FakeIdentityProfileRepository(identityStore),
+            FakeAdminAnalyticsRepository(store, identityStore)
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         assertFalse(vm.uiState.value.isLoading)
@@ -50,7 +56,12 @@ class AdminViewModelTest {
     @Test
     fun moderation_approvesPendingKycAndDecrementsQueueCount() = runTest {
         val store = FakeAdminStore()
-        val vm = AdminModerationViewModel(session, FakeAdminModerationRepository(store, FakeIdentityStore()))
+        val identityStore = FakeIdentityStore()
+        val vm = AdminModerationViewModel(
+            session,
+            FakeIdentityProfileRepository(identityStore),
+            FakeAdminModerationRepository(store, identityStore)
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         val pendingBefore = vm.uiState.value.pendingKycCount
@@ -63,7 +74,12 @@ class AdminViewModelTest {
     @Test
     fun management_filtersScamListingsAndAddsCategory() = runTest {
         val store = FakeAdminStore()
-        val vm = AdminManagementViewModel(FakeAdminManagementRepository(store))
+        val identityStore = FakeIdentityStore()
+        val vm = AdminManagementViewModel(
+            session,
+            FakeIdentityProfileRepository(identityStore),
+            FakeAdminManagementRepository(store)
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         vm.selectTab(ManagementTab.LISTINGS)

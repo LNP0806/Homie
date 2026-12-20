@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.ui.Alignment
 import java.text.SimpleDateFormat
@@ -287,7 +289,10 @@ private fun CreateAppointmentDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tạo lịch hẹn") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (partners.isEmpty()) {
                     Text("Bạn cần ghép đôi với ai đó trước khi hẹn xem phòng.", style = MaterialTheme.typography.bodyMedium)
                 } else {
@@ -301,16 +306,19 @@ private fun CreateAppointmentDialog(
                             )
                         }
                     }
+                    OutlinedTextField(date, { date = it }, label = { Text("Ngày (dd/MM/yyyy)") }, singleLine = true)
+                    OutlinedTextField(time, { time = it }, label = { Text("Giờ (HH:mm)") }, singleLine = true)
+                    OutlinedTextField(location, { location = it }, label = { Text("Địa điểm *") })
+                    OutlinedTextField(note, { note = it }, label = { Text("Ghi chú (tuỳ chọn)") })
                 }
-                OutlinedTextField(date, { date = it }, label = { Text("Ngày (dd/MM/yyyy)") }, singleLine = true)
-                OutlinedTextField(time, { time = it }, label = { Text("Giờ (HH:mm)") }, singleLine = true)
-                OutlinedTextField(location, { location = it }, label = { Text("Địa điểm") })
-                OutlinedTextField(note, { note = it }, label = { Text("Ghi chú (tuỳ chọn)") })
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(partnerId, date, time, location, note) }) { Text("Tạo") }
+            Button(
+                enabled = partners.isNotEmpty(),
+                onClick = { onCreate(partnerId, date, time, location, note) }
+            ) { Text("Tạo") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )

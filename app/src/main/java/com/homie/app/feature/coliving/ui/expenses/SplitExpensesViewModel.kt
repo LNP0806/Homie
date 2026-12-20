@@ -95,6 +95,8 @@ class SplitExpensesViewModel @Inject constructor(
 
     fun dismissAddDialog() = local.update { it.copy(showAddDialog = false) }
 
+    private var inFlight = false
+
     fun addExpense(
         title: String,
         category: String,
@@ -107,6 +109,7 @@ class SplitExpensesViewModel @Inject constructor(
     ) {
         val state = uiState.value
         val hid = state.household?.id ?: return
+        if (inFlight) return
         val memberIds = state.members.map { it.uid }
 
         val shareResult = ExpenseSplitter.calculateShares(
@@ -125,53 +128,70 @@ class SplitExpensesViewModel @Inject constructor(
             AppResult.Loading -> return
         }
 
+        inFlight = true
         viewModelScope.launch {
-            when (
-                val res = expenseRepository.addExpense(
-                    householdId = hid,
-                    title = title,
-                    category = category,
-                    amountVnd = amountVnd,
-                    paidByUserId = paidByUserId,
-                    splitType = splitType,
-                    sharesByUser = shares,
-                    receiptImageUrl = receiptImageUrl
-                )
-            ) {
-                is AppResult.Success -> local.update {
-                    it.copy(showAddDialog = false, userMessage = "Đã thêm khoản chi ${res.data.title}")
+            try {
+                when (
+                    val res = expenseRepository.addExpense(
+                        householdId = hid,
+                        title = title,
+                        category = category,
+                        amountVnd = amountVnd,
+                        paidByUserId = paidByUserId,
+                        splitType = splitType,
+                        sharesByUser = shares,
+                        receiptImageUrl = receiptImageUrl
+                    )
+                ) {
+                    is AppResult.Success -> local.update {
+                        it.copy(showAddDialog = false, userMessage = "Đã thêm khoản chi ${res.data.title}")
+                    }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
                 }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            } finally {
+                inFlight = false
             }
         }
     }
 
     fun deleteExpense(expenseId: String) {
         val hid = uiState.value.household?.id ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (val res = expenseRepository.deleteExpense(hid, expenseId)) {
-                is AppResult.Success -> local.update { it.copy(userMessage = "Đã xoá khoản chi") }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            try {
+                when (val res = expenseRepository.deleteExpense(hid, expenseId)) {
+                    is AppResult.Success -> local.update { it.copy(userMessage = "Đã xoá khoản chi") }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }
 
     fun markDebtSettled(transfer: DebtTransfer) {
         val hid = uiState.value.household?.id ?: return
+        if (inFlight) return
+        inFlight = true
         viewModelScope.launch {
-            when (
-                val res = expenseRepository.recordSettlement(
-                    householdId = hid,
-                    fromUserId = transfer.fromUserId,
-                    toUserId = transfer.toUserId,
-                    amountVnd = transfer.amountVnd
-                )
-            ) {
-                is AppResult.Success -> local.update { it.copy(userMessage = "Đã xác nhận thanh toán ${formatVnd(transfer.amountVnd)}") }
-                is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
-                AppResult.Loading -> Unit
+            try {
+                when (
+                    val res = expenseRepository.recordSettlement(
+                        householdId = hid,
+                        fromUserId = transfer.fromUserId,
+                        toUserId = transfer.toUserId,
+                        amountVnd = transfer.amountVnd
+                    )
+                ) {
+                    is AppResult.Success -> local.update { it.copy(userMessage = "Đã xác nhận thanh toán ${formatVnd(transfer.amountVnd)}") }
+                    is AppResult.Error -> local.update { it.copy(userMessage = res.message) }
+                    AppResult.Loading -> Unit
+                }
+            } finally {
+                inFlight = false
             }
         }
     }

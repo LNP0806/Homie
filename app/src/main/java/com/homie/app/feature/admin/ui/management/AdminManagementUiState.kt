@@ -18,6 +18,8 @@ enum class ManagementDialog {
 
 data class AdminManagementUiState(
     val isLoading: Boolean = true,
+    val isSubmitting: Boolean = false,
+    val currentUserId: String = "",
     val selectedTab: ManagementTab = ManagementTab.USERS,
     val searchQuery: String = "",
     val selectedUserStatus: String? = null,

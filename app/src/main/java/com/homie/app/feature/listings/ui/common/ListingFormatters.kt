@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 internal const val NOT_SIGNED_IN_MESSAGE = "Bạn chưa đăng nhập"
 
@@ -19,31 +19,34 @@ internal fun SessionRepository.userIdFlow(): Flow<String?> =
 
 object ListingFormatters {
 
-    fun formatVndPerMonth(amountVnd: Long): String = "${formatVndCompact(amountVnd)}/tháng"
+    fun formatVndPerMonth(amountVnd: Long): String =
+        if (amountVnd <= 0L) "Thỏa thuận" else "${formatVndCompact(amountVnd)}/tháng"
 
     fun formatVndCompact(amountVnd: Long): String {
         if (amountVnd <= 0L) return "Thỏa thuận"
-        return if (amountVnd >= 1_000_000L) {
-            val millions = amountVnd / 1_000_000.0
-            val rounded = (millions * 10.0).roundToInt() / 10.0
-            if (rounded % 1.0 == 0.0) {
-                "${rounded.toInt()} tr"
-            } else {
-                "${String.format(Locale.US, "%.1f", rounded)} tr"
+        return when {
+            amountVnd >= 1_000_000L -> {
+                val tenths = (amountVnd / 100_000.0).roundToLong()
+                if (tenths % 10L == 0L) {
+                    "${tenths / 10L} tr"
+                } else {
+                    "${tenths / 10L}.${tenths % 10L} tr"
+                }
             }
-        } else {
-            val thousands = amountVnd / 1_000L
-            "$thousands k"
+            amountVnd >= 1_000L -> "${amountVnd / 1_000L} k"
+            else -> "$amountVnd đ"
         }
     }
 
     fun formatMarkerPrice(amountVnd: Long): String {
         if (amountVnd <= 0L) return "?"
-        return if (amountVnd >= 1_000_000L) {
-            val millions = (amountVnd / 100_000.0).roundToInt() / 10.0
-            if (millions % 1.0 == 0.0) "${millions.toInt()}tr" else "${millions}tr"
-        } else {
-            "${amountVnd / 1_000L}k"
+        return when {
+            amountVnd >= 1_000_000L -> {
+                val tenths = (amountVnd / 100_000.0).roundToLong()
+                if (tenths % 10L == 0L) "${tenths / 10L}tr" else "${tenths / 10L}.${tenths % 10L}tr"
+            }
+            amountVnd >= 1_000L -> "${amountVnd / 1_000L}k"
+            else -> "${amountVnd}đ"
         }
     }
 

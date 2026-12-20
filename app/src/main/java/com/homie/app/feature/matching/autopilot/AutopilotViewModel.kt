@@ -42,6 +42,16 @@ class AutopilotViewModel @Inject constructor(planner: AutopilotPlanner) : ViewMo
         this.host = host
     }
 
+    fun unbindHost(host: AutopilotHost) {
+        if (this.host === host) this.host = null
+    }
+
+    fun reset() {
+        controller.reset()
+        _panelOpen.value = false
+        _collapsed.value = false
+    }
+
     fun openPanel() {
         _panelOpen.value = true
         _collapsed.value = false

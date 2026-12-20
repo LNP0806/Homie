@@ -55,7 +55,7 @@ class MapViewViewModel @Inject constructor(
     private val local = MutableStateFlow(Local())
     private val reloadTrigger = MutableStateFlow(0)
 
-    private val directoryFlow = combine(
+    private fun observeDirectory() = combine(
         listingRepository.observeActiveListings(),
         userDirectoryRepository.observeUsers(),
         userDirectoryRepository.observeLifestyleProfiles()
@@ -64,67 +64,70 @@ class MapViewViewModel @Inject constructor(
     val uiState: StateFlow<MapViewUiState> =
         combine(session.userIdFlow(), reloadTrigger) { uid, _ -> uid }
             .flatMapLatest { uid ->
-                val savedFlow = if (uid == null) flowOf(emptyList()) else savedListingRepository.observeSavedListings(uid)
-                combine(
-                    directoryFlow,
-                    savedFlow,
-                    sessionBridge.activeFilter,
-                    local
-                ) { bundle, savedDocs, activeFilter, l ->
-                    val centerLat = l.searchAroundLat ?: activeFilter.centerLat ?: l.selectedAnchor.latitude
-                    val centerLng = l.searchAroundLng ?: activeFilter.centerLng ?: l.selectedAnchor.longitude
-                    val enriched = ListingMetaEnricher.enrichList(
-                        listings = bundle.first,
-                        currentUserId = uid,
-                        usersById = bundle.second,
-                        profilesById = bundle.third,
-                        savedListings = savedDocs,
-                        anchorLat = centerLat,
-                        anchorLng = centerLng
-                    )
-                    val criteria = if (l.searchAroundLat != null && l.searchAroundLng != null) {
-                        activeFilter.copy(
-                            centerLat = l.searchAroundLat,
-                            centerLng = l.searchAroundLng,
-                            radiusKm = l.radiusKm
+                if (uid == null) {
+                    flowOf(MapViewUiState(isLoading = false))
+                } else {
+                    combine(
+                        observeDirectory(),
+                        savedListingRepository.observeSavedListings(uid),
+                        sessionBridge.activeFilter,
+                        local
+                    ) { bundle, savedDocs, activeFilter, l ->
+                        val centerLat = l.searchAroundLat ?: l.selectedAnchor.latitude
+                        val centerLng = l.searchAroundLng ?: l.selectedAnchor.longitude
+                        val enriched = ListingMetaEnricher.enrichList(
+                            listings = bundle.first,
+                            currentUserId = uid,
+                            usersById = bundle.second,
+                            profilesById = bundle.third,
+                            savedListings = savedDocs,
+                            anchorLat = centerLat,
+                            anchorLng = centerLng
                         )
-                    } else if (l.showRadiusCircle) {
-                        activeFilter.copy(
-                            centerLat = l.selectedAnchor.latitude,
-                            centerLng = l.selectedAnchor.longitude,
-                            radiusKm = l.radiusKm
-                        )
-                    } else {
-                        activeFilter
-                    }
-                    val visibleListings = ListingRanker.filterAndRank(enriched, criteria)
-                    val clusters = GeoUtils.clusterListings(visibleListings, l.zoomLevel)
-                    val heatmap = GeoUtils.districtPriceHeatmap(bundle.first)
-                    val selectedItem = visibleListings.firstOrNull { it.listing.id == l.selectedListingId }
-                        ?: enriched.firstOrNull { it.listing.id == l.selectedListingId }
+                        val criteria = if (l.searchAroundLat != null && l.searchAroundLng != null) {
+                            activeFilter.copy(
+                                centerLat = l.searchAroundLat,
+                                centerLng = l.searchAroundLng,
+                                radiusKm = l.radiusKm
+                            )
+                        } else if (l.showRadiusCircle) {
+                            activeFilter.copy(
+                                centerLat = centerLat,
+                                centerLng = centerLng,
+                                radiusKm = l.radiusKm
+                            )
+                        } else {
+                            activeFilter.copy(radiusKm = null)
+                        }
+                        val visibleListings = ListingRanker.filterAndRank(enriched, criteria)
+                        val clusters = GeoUtils.clusterListings(visibleListings, l.zoomLevel)
+                        val heatmap = GeoUtils.districtPriceHeatmap(bundle.first)
+                        val selectedItem = visibleListings.firstOrNull { it.listing.id == l.selectedListingId }
+                            ?: enriched.firstOrNull { it.listing.id == l.selectedListingId }
 
-                    MapViewUiState(
-                        isLoading = false,
-                        listings = visibleListings,
-                        clusters = clusters,
-                        heatmapCells = heatmap,
-                        selectedAnchor = l.selectedAnchor,
-                        radiusKm = l.radiusKm,
-                        showRadiusCircle = l.showRadiusCircle,
-                        showHeatmap = l.showHeatmap,
-                        searchAroundCenterLat = l.searchAroundLat,
-                        searchAroundCenterLng = l.searchAroundLng,
-                        zoomLevel = l.zoomLevel,
-                        selectedListing = selectedItem,
-                        userMessage = l.userMessage
-                    )
-                }.catch { err ->
-                    emit(
                         MapViewUiState(
                             isLoading = false,
-                            errorMessage = err.message ?: "Không tải được dữ liệu bản đồ"
+                            listings = visibleListings,
+                            clusters = clusters,
+                            heatmapCells = heatmap,
+                            selectedAnchor = l.selectedAnchor,
+                            radiusKm = l.radiusKm,
+                            showRadiusCircle = l.showRadiusCircle,
+                            showHeatmap = l.showHeatmap,
+                            searchAroundCenterLat = l.searchAroundLat,
+                            searchAroundCenterLng = l.searchAroundLng,
+                            zoomLevel = l.zoomLevel,
+                            selectedListing = selectedItem,
+                            userMessage = l.userMessage
                         )
-                    )
+                    }.catch { err ->
+                        emit(
+                            MapViewUiState(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Không tải được dữ liệu bản đồ"
+                            )
+                        )
+                    }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapViewUiState())

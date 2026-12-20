@@ -1,14 +1,17 @@
 rules_version = '2';
 
-// Upload paths used by the app: listings/{listingId}/{file}.jpg and reports/{reportId}/{file}.jpg.
-// Objects are keyed by Firestore document id, not by uid, so writes are limited to signed-in users,
-// images only, 10 MB max. Uploaded objects cannot be overwritten or deleted by clients.
+// Upload paths used by the app: listings/{listingId}/{file}.jpg, reports/{reportId}/{file}.jpg,
+// verifications/{uid}/{file}.jpg, and users/{uid}/{file}.jpg.
+// Writes are limited to signed-in users, standard raster image types only, 10 MB max.
+// Uploaded objects cannot be overwritten or deleted by clients.
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
     function validImage() {
-      return request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      return request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
     }
 
     match /listings/{listingId}/{fileName} {
@@ -18,6 +21,15 @@ service firebase.storage {
     match /reports/{reportId}/{fileName} {
       allow read: if signedIn();
       allow create: if signedIn() && validImage();
+    }
+    match /verifications/{uid}/{fileName} {
+      // KYC ID cards and selfies are sensitive PII; restrict client reads to the owner.
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && validImage();
+    }
+    match /users/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid && validImage();
     }
     match /{allPaths=**} {
       allow read, write: if false;

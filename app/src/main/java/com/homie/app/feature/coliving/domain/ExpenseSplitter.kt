@@ -4,8 +4,8 @@ import com.homie.app.core.domain.AppResult
 import com.homie.app.core.model.SharedExpense
 import com.homie.app.feature.coliving.data.Settlement
 import com.homie.app.feature.coliving.data.SplitType
+import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.roundToLong
 
 data class DebtTransfer(
     val fromUserId: String,
@@ -52,20 +52,40 @@ object ExpenseSplitter {
 
             SplitType.RATIO -> {
                 val weights = members.associateWith { ratios[it] ?: 0.0 }
+                if (weights.values.any { !it.isFinite() }) {
+                    return AppResult.Error("Tỉ lệ chia không hợp lệ")
+                }
                 if (weights.values.any { it < 0.0 }) {
                     return AppResult.Error("Tỉ lệ chia không được âm")
                 }
                 val totalWeight = weights.values.sum()
-                if (totalWeight <= 0.0) {
+                if (!totalWeight.isFinite() || totalWeight <= 0.0) {
                     return AppResult.Error("Tổng tỉ lệ chia phải lớn hơn 0")
                 }
-                val shares = members.associateWith { uid ->
-                    ((amountVnd.toDouble() * weights.getValue(uid)) / totalWeight).roundToLong()
-                }.toMutableMap()
-                val diff = amountVnd - shares.values.sum()
-                if (diff != 0L) {
-                    val adjustUid = members.maxBy { weights.getValue(it) }
-                    shares[adjustUid] = (shares.getValue(adjustUid) + diff).coerceAtLeast(0L)
+                // Largest Remainder Method guarantees non-negative shares summing strictly to amountVnd.
+                data class Allocation(val uid: String, val index: Int, val weight: Double, val floorShare: Long, val remainder: Double)
+                val allocations = members.mapIndexed { index, uid ->
+                    val w = weights.getValue(uid)
+                    val exact = (amountVnd.toDouble() * w) / totalWeight
+                    val floored = floor(exact).toLong().coerceAtLeast(0L)
+                    Allocation(uid, index, w, floored, exact - floored)
+                }
+                val shares = allocations.associate { it.uid to it.floorShare }.toMutableMap()
+                val diff = (amountVnd - shares.values.sum()).coerceAtLeast(0L)
+                if (diff > 0L) {
+                    val ordered = allocations.sortedWith(
+                        compareByDescending<Allocation> { it.remainder }
+                            .thenByDescending { it.weight }
+                            .thenBy { it.index }
+                    )
+                    var left = diff
+                    var i = 0
+                    while (left > 0L) {
+                        val target = ordered[i % ordered.size].uid
+                        shares[target] = shares.getValue(target) + 1L
+                        left--
+                        i++
+                    }
                 }
                 AppResult.Success(shares)
             }

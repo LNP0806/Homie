@@ -28,15 +28,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.homie.app.core.data.fake.FakeDataset
 import com.homie.app.core.domain.CompatibilityBreakdown
 import com.homie.app.core.model.VerificationStatus
+import com.homie.app.core.ui.components.HomieImage
 import com.homie.app.core.ui.theme.HomieTheme
 import com.homie.app.feature.listings.data.fake.FakeListingsSeed
 import com.homie.app.feature.listings.model.ListingCatalog
@@ -66,13 +68,23 @@ internal fun ListingCard(
             ) {
                 val coverUrl = listing.imageUrls.firstOrNull()
                 if (coverUrl != null) {
-                    AsyncImage(
+                    HomieImage(
                         model = coverUrl,
                         contentDescription = listing.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(172.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent)
+                                )
+                            )
                     )
                 } else {
                     Column(
@@ -115,7 +127,7 @@ internal fun ListingCard(
                         ) {
                             IconButton(
                                 onClick = onToggleSave,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = if (item.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -220,31 +232,44 @@ internal fun ListingCard(
                 if (item.owner != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = item.owner.displayName.firstOrNull()?.uppercase() ?: "?",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                            if (item.owner.avatarUrl.isNotBlank()) {
+                                HomieImage(
+                                    model = item.owner.avatarUrl,
+                                    contentDescription = item.owner.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.owner.displayName.firstOrNull()?.uppercase() ?: "?",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
                             }
                             Text(
-                                text = item.owner.displayName,
+                                text = item.owner.displayName.ifBlank { "Người dùng Homie" },
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (item.owner.verificationStatus == VerificationStatus.VERIFIED) {
                                 VerifiedInlineBadge()
@@ -253,7 +278,8 @@ internal fun ListingCard(
                         Text(
                             text = "Ưu tiên: ${ListingFormatters.formatGenderPreference(listing.preferredGender)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }

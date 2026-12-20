@@ -517,7 +517,7 @@ class CallManager internal constructor(
         if (a.finishing) return
         a.finishing = true
         a.showEnded = showEnded
-        val duration = if (a.connected) ((clock() - a.connectedAt) / 1000).toInt() else 0
+        val duration = if (a.connected) ((clock() - a.connectedAt) / 1000).toInt().coerceAtLeast(0) else 0
         val attempts = if (a.call.status == CallStatus.RINGING) {
             listOf(Triple(CallStatus.MISSED, setOf(CallStatus.RINGING), 0), Triple(CallStatus.ENDED, setOf(CallStatus.ACCEPTED), duration))
         } else {

@@ -16,9 +16,10 @@ import kotlinx.coroutines.flow.callbackFlow
  * PERMISSION_DENIED is expected teardown, so it completes the flow normally instead of crashing every collector.
  */
 fun SendChannel<*>.closeListener(error: Exception) {
+    val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
     val signedOutDenial = error is FirebaseFirestoreException &&
         error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
-        FirebaseAuth.getInstance().currentUser == null
+        currentUser == null
     close(if (signedOutDenial) null else error)
 }
 
@@ -28,7 +29,8 @@ inline fun <reified T : Any> Query.asFlow(): Flow<List<T>> = callbackFlow {
         if (error != null) {
             closeListener(error)
         } else if (snapshot != null) {
-            trySend(snapshot.toObjects(T::class.java))
+            val mapped = runCatching { snapshot.toObjects(T::class.java) }
+            mapped.onSuccess { trySend(it) }.onFailure { close(it) }
         }
     }
     awaitClose { registration.remove() }
@@ -40,7 +42,8 @@ inline fun <reified T : Any> DocumentReference.asFlow(): Flow<T?> = callbackFlow
         if (error != null) {
             closeListener(error)
         } else if (snapshot != null) {
-            trySend(snapshot.toObject(T::class.java))
+            val mapped = runCatching { snapshot.toObject(T::class.java) }
+            mapped.onSuccess { trySend(it) }.onFailure { close(it) }
         }
     }
     awaitClose { registration.remove() }

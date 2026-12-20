@@ -114,6 +114,7 @@ internal fun SplitExpensesContent(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(ExpensesTab.LIST) }
     var deletingExpense by remember { mutableStateOf<SharedExpense?>(null) }
+    var settlingTransfer by remember { mutableStateOf<DebtTransfer?>(null) }
 
     ColivingScaffold(
         title = "Chi tiêu chung",
@@ -312,7 +313,7 @@ internal fun SplitExpensesContent(
                                                                 fontWeight = FontWeight.Bold
                                                             )
                                                         }
-                                                        OutlinedButton(onClick = { onMarkDebtSettled(transfer) }) {
+                                                        OutlinedButton(onClick = { settlingTransfer = transfer }) {
                                                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                             Spacer(Modifier.width(4.dp))
                                                             Text("Đã trả", maxLines = 1)
@@ -357,6 +358,22 @@ internal fun SplitExpensesContent(
                             deletingExpense = null
                         },
                         onDismiss = { deletingExpense = null }
+                    )
+                }
+
+                settlingTransfer?.let { transfer ->
+                    val fromName = memberById[transfer.fromUserId]?.displayName ?: transfer.fromUserId
+                    val toName = memberById[transfer.toUserId]?.displayName ?: transfer.toUserId
+                    ColivingConfirmDialog(
+                        title = "Xác nhận đã thanh toán?",
+                        message = "$fromName đã trả $toName số tiền ${formatVnd(transfer.amountVnd)}?",
+                        confirmLabel = "Xác nhận",
+                        isDestructive = false,
+                        onConfirm = {
+                            onMarkDebtSettled(transfer)
+                            settlingTransfer = null
+                        },
+                        onDismiss = { settlingTransfer = null }
                     )
                 }
             }
@@ -532,7 +549,21 @@ private fun AddExpenseDialog(
                     members.forEach { m ->
                         OutlinedTextField(
                             value = ratios[m.uid].orEmpty(),
-                            onValueChange = { ratios[m.uid] = it },
+                            onValueChange = { raw ->
+                                val filtered = buildString {
+                                    var hasDot = false
+                                    raw.forEach { ch ->
+                                        when {
+                                            ch.isDigit() -> append(ch)
+                                            (ch == '.' || ch == ',') && !hasDot && isNotEmpty() -> {
+                                                hasDot = true
+                                                append('.')
+                                            }
+                                        }
+                                    }
+                                }.take(8)
+                                ratios[m.uid] = filtered
+                            },
                             label = { Text("Tỉ lệ của ${m.displayName}") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -540,10 +571,28 @@ private fun AddExpenseDialog(
                         )
                     }
                 } else if (splitType == SplitType.CUSTOM) {
+                    val totalAmount = amountText.toLongOrNull() ?: 0L
+                    val enteredSum = members.sumOf { customAmounts[it.uid]?.toLongOrNull() ?: 0L }
+                    val remaining = totalAmount - enteredSum
+                    val statusText = when {
+                        totalAmount <= 0L -> "Nhập tổng số tiền ở trên trước"
+                        remaining == 0L -> "Khớp tổng tiền (${formatVnd(totalAmount)}) ✓"
+                        remaining > 0L -> "Còn thiếu: ${formatVnd(remaining)}"
+                        else -> "Vượt quá tổng tiền: ${formatVnd(-remaining)}"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (totalAmount > 0L && remaining == 0L) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
                     members.forEach { m ->
                         OutlinedTextField(
                             value = customAmounts[m.uid].orEmpty(),
-                            onValueChange = { customAmounts[m.uid] = it.filter(Char::isDigit) },
+                            onValueChange = { customAmounts[m.uid] = it.filter(Char::isDigit).take(12) },
                             label = { Text("Số tiền của ${m.displayName} (VNĐ)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -565,12 +614,21 @@ private fun AddExpenseDialog(
             }
         },
         confirmButton = {
+            val amount = amountText.toLongOrNull() ?: 0L
+            val ratioSum = members.sumOf { ratios[it.uid]?.toDoubleOrNull() ?: 0.0 }
+            val customSum = members.sumOf { customAmounts[it.uid]?.toLongOrNull() ?: 0L }
+            val splitValid = when (splitType) {
+                SplitType.RATIO -> ratioSum > 0.0
+                SplitType.CUSTOM -> amount > 0L && customSum == amount
+                else -> true
+            }
+            val canSave = title.isNotBlank() && amount > 0L && payerId.isNotBlank() && splitValid
             Button(
+                enabled = canSave,
                 onClick = {
-                    val amount = amountText.toLongOrNull() ?: 0L
                     val ratioMap = members.associate { it.uid to (ratios[it.uid]?.toDoubleOrNull() ?: 0.0) }
                     val customMap = members.associate { it.uid to (customAmounts[it.uid]?.toLongOrNull() ?: 0L) }
-                    onConfirm(title, category, amount, payerId, splitType, ratioMap, customMap, receiptUri)
+                    onConfirm(title.trim(), category, amount, payerId, splitType, ratioMap, customMap, receiptUri)
                 }
             ) { Text("Lưu") }
         },

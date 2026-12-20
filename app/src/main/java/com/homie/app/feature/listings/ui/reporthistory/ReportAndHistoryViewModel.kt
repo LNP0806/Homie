@@ -57,6 +57,8 @@ class ReportAndHistoryViewModel @Inject constructor(
         )
     )
     private val reloadTrigger = MutableStateFlow(0)
+    @Volatile
+    private var latestListingsById: Map<String, Listing> = emptyMap()
 
     val uiState: StateFlow<ReportAndHistoryUiState> =
         combine(session.userIdFlow(), reloadTrigger) { uid, _ -> uid }
@@ -84,19 +86,21 @@ class ReportAndHistoryViewModel @Inject constructor(
                         val f = array[3] as FormState
 
                         val listingsById = listings.associateBy { it.id }
+                        latestListingsById = listingsById
                         val historyItems = historyEntries.mapNotNull { entry ->
                             listingsById[entry.listingId]?.let { listing ->
                                 ViewHistoryItem(listing = listing, viewedAt = entry.viewedAt)
                             }
                         }
+                        val reportableListings = listings.filter { it.ownerId != uid }
                         val effectiveSelectedId = f.selectedListingId
-                            .ifBlank { listings.firstOrNull()?.id.orEmpty() }
+                            .ifBlank { reportableListings.firstOrNull()?.id ?: listings.firstOrNull()?.id.orEmpty() }
 
                         ReportAndHistoryUiState(
                             isLoading = false,
                             selectedTab = f.selectedTab,
                             historyItems = historyItems,
-                            availableListings = listings,
+                            availableListings = reportableListings,
                             selectedListingId = effectiveSelectedId,
                             selectedReason = f.selectedReason,
                             description = f.description,
@@ -158,9 +162,24 @@ class ReportAndHistoryViewModel @Inject constructor(
             return
         }
         val currentState = uiState.value
+        if (currentState.isSubmitting) return
         val targetId = currentState.selectedListingId
         if (targetId.isBlank()) {
             form.update { it.copy(userMessage = "Vui lòng chọn tin đăng cần báo cáo") }
+            return
+        }
+        val selected = latestListingsById[targetId]
+        if (selected != null && selected.ownerId == uid) {
+            form.update { it.copy(userMessage = "Bạn không thể báo cáo tin đăng của chính mình") }
+            return
+        }
+        val desc = currentState.description.trim()
+        if (desc.isBlank()) {
+            form.update { it.copy(userMessage = "Vui lòng mô tả chi tiết dấu hiệu vi phạm") }
+            return
+        }
+        if (desc.length > 2000) {
+            form.update { it.copy(userMessage = "Mô tả không được vượt quá 2000 ký tự") }
             return
         }
         viewModelScope.launch {
@@ -170,7 +189,7 @@ class ReportAndHistoryViewModel @Inject constructor(
                     reporterId = uid,
                     listingId = targetId,
                     reason = currentState.selectedReason,
-                    description = currentState.description,
+                    description = desc,
                     evidenceUris = currentState.evidenceUris
                 )
             ) {

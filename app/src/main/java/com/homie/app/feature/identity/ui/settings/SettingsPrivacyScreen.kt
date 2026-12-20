@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,10 +66,10 @@ fun SettingsPrivacyScreen(
         onExportData = viewModel::exportPersonalData,
         onDismissExport = viewModel::dismissExportDialog,
         onDeleteAccount = {
-            viewModel.deleteAccount { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
+            viewModel.deleteAccount { }
         },
         onSignOut = {
-            viewModel.signOut { onNavigate(HomieRoutes.ONBOARDING_AUTH) }
+            viewModel.signOut()
         },
         onMessageShown = viewModel::onMessageShown
     )
@@ -92,6 +94,7 @@ internal fun SettingsPrivacyContent(
 ) {
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     IdentityScaffold(
@@ -217,7 +220,7 @@ internal fun SettingsPrivacyContent(
             ) { Text("Đổi mật khẩu") }
 
             OutlinedButton(
-                onClick = onSignOut,
+                onClick = { showSignOutConfirm = true },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Đăng xuất") }
 
@@ -231,27 +234,73 @@ internal fun SettingsPrivacyContent(
 
     if (showChangePasswordDialog) {
         var newPass by remember { mutableStateOf("") }
+        var confirmPass by remember { mutableStateOf("") }
+        val tooShort = newPass.isNotEmpty() && newPass.length < 6
+        val mismatch = confirmPass.isNotEmpty() && confirmPass != newPass
+        val canSave = newPass.length >= 6 && confirmPass == newPass
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
             title = { Text("Đổi mật khẩu") },
             text = {
-                OutlinedTextField(
-                    value = newPass,
-                    onValueChange = { newPass = it },
-                    label = { Text("Mật khẩu mới (>= 6 ký tự)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newPass,
+                        onValueChange = { newPass = it },
+                        label = { Text("Mật khẩu mới (>= 6 ký tự)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        isError = tooShort,
+                        supportingText = if (tooShort) {
+                            { Text("Cần ít nhất 6 ký tự") }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPass,
+                        onValueChange = { confirmPass = it },
+                        label = { Text("Nhập lại mật khẩu mới") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        isError = mismatch,
+                        supportingText = if (mismatch) {
+                            { Text("Mật khẩu xác nhận chưa khớp") }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
-                Button(onClick = {
-                    onChangePassword(newPass)
-                    showChangePasswordDialog = false
-                }) { Text("Cập nhật") }
+                Button(
+                    enabled = canSave,
+                    onClick = {
+                        onChangePassword(newPass)
+                        showChangePasswordDialog = false
+                    }
+                ) { Text("Cập nhật") }
             },
             dismissButton = {
                 TextButton(onClick = { showChangePasswordDialog = false }) { Text("Hủy") }
+            }
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Đăng xuất?") },
+            text = { Text("Bạn sẽ thoát khỏi phiên đăng nhập hiện tại.") },
+            confirmButton = {
+                Button(onClick = {
+                    showSignOutConfirm = false
+                    onSignOut()
+                }) { Text("Đăng xuất") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) { Text("Hủy") }
             }
         )
     }
@@ -313,11 +362,18 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

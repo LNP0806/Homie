@@ -1,6 +1,10 @@
 package com.homie.app.feature.identity.data.firestore
 
+import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.homie.app.core.data.FirestoreCollections
@@ -26,6 +30,7 @@ import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
 class FirestoreIdentityProfileRepository(
+    private val context: Context,
     private val db: FirebaseFirestore
 ) : IdentityProfileRepository {
 
@@ -33,16 +38,31 @@ class FirestoreIdentityProfileRepository(
         db.collection(FirestoreCollections.USERS).document(uid).asFlow()
 
     override suspend fun updateProfile(user: User): AppResult<Unit> = firestoreCall {
-        val updated = user.copy(updatedAt = System.currentTimeMillis())
-        db.collection(FirestoreCollections.USERS).document(updated.uid).set(updated).await()
+        val updates = mutableMapOf<String, Any>(
+            "displayName" to user.displayName.trim(),
+            "schoolOrCompany" to user.schoolOrCompany.trim(),
+            "bio" to user.bio.trim(),
+            "hobbies" to user.hobbies,
+            "updatedAt" to System.currentTimeMillis()
+        )
+        if (user.gender.isNotBlank()) {
+            updates["gender"] = user.gender
+        }
+        db.collection(FirestoreCollections.USERS).document(user.uid).update(updates).await()
     }
 
     override suspend fun updateAvatar(uid: String, avatarUrl: String): AppResult<Unit> =
         firestoreCall {
+            val resolvedUrl = encodeLocalImageToDataUrl(
+                context = context,
+                rawUriOrUrl = avatarUrl,
+                maxDimensionPx = 384,
+                maxBytes = 90_000
+            )
             db.collection(FirestoreCollections.USERS).document(uid)
                 .update(
                     mapOf(
-                        "avatarUrl" to avatarUrl.trim(),
+                        "avatarUrl" to resolvedUrl,
                         "updatedAt" to System.currentTimeMillis()
                     )
                 ).await()
@@ -53,9 +73,15 @@ class FirestoreIdentityProfileRepository(
         val user = ref.get().await().toObject(User::class.java)
             ?: throw IllegalStateException("Không tìm thấy người dùng")
         if (user.photoUrls.size >= 6) throw IllegalStateException("Tối đa 6 ảnh")
+        val resolvedUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = photoUrl,
+            maxDimensionPx = 480,
+            maxBytes = 90_000
+        )
         ref.update(
             mapOf(
-                "photoUrls" to (user.photoUrls + photoUrl.trim()),
+                "photoUrls" to (user.photoUrls + resolvedUrl),
                 "updatedAt" to System.currentTimeMillis()
             )
         ).await()
@@ -106,10 +132,32 @@ class FirestoreIdentityAuthRepository(
     private val db: FirebaseFirestore
 ) : IdentityAuthRepository {
 
+    private suspend fun ensureUserDocument(firebaseUser: FirebaseUser, fallbackName: String = "") {
+        val docRef = db.collection(FirestoreCollections.USERS).document(firebaseUser.uid)
+        val snapshot = docRef.get().await()
+        if (!snapshot.exists()) {
+            val user = User(
+                uid = firebaseUser.uid,
+                email = firebaseUser.email.orEmpty(),
+                phoneNumber = firebaseUser.phoneNumber.orEmpty(),
+                displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: fallbackName.ifBlank {
+                        firebaseUser.email?.substringBefore("@")
+                            ?: firebaseUser.phoneNumber
+                            ?: "Thành viên Homie"
+                    },
+                avatarUrl = firebaseUser.photoUrl?.toString().orEmpty()
+            )
+            docRef.set(user).await()
+        }
+    }
+
     override suspend fun signInWithEmail(email: String, password: String): AppResult<String> =
         firestoreCall {
             val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
-            result.user?.uid ?: throw IllegalStateException("Đăng nhập thất bại")
+            val user = result.user ?: throw IllegalStateException("Đăng nhập thất bại")
+            ensureUserDocument(user)
+            user.uid
         }
 
     override suspend fun registerWithEmail(
@@ -118,22 +166,37 @@ class FirestoreIdentityAuthRepository(
         password: String
     ): AppResult<String> = firestoreCall {
         val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-        val uid = result.user?.uid ?: throw IllegalStateException("Đăng ký thất bại")
+        val firebaseUser = result.user ?: throw IllegalStateException("Đăng ký thất bại")
         val user = User(
-            uid = uid,
+            uid = firebaseUser.uid,
             email = email.trim(),
             displayName = displayName.trim()
         )
-        db.collection(FirestoreCollections.USERS).document(uid).set(user).await()
-        uid
+        db.collection(FirestoreCollections.USERS).document(firebaseUser.uid).set(user).await()
+        firebaseUser.uid
     }
 
-    override suspend fun signInWithGoogleDemoOrToken(
-        email: String,
-        displayName: String
-    ): AppResult<String> = firestoreCall {
-        val current = auth.currentUser ?: throw IllegalStateException("Vui lòng chọn hoặc đăng nhập tài khoản Google")
-        current.uid
+    override suspend fun signInWithGoogleIdToken(idToken: String): AppResult<String> =
+        firestoreCall {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val result = auth.signInWithCredential(credential).await()
+            val user = result.user ?: throw IllegalStateException("Đăng nhập Google thất bại")
+            ensureUserDocument(user)
+            user.uid
+        }
+
+    override suspend fun signInWithPhoneOtp(verificationId: String, smsCode: String): AppResult<String> =
+        firestoreCall {
+            val credential = PhoneAuthProvider.getCredential(verificationId, smsCode.trim())
+            val result = auth.signInWithCredential(credential).await()
+            val user = result.user ?: throw IllegalStateException("Xác thực OTP thất bại")
+            ensureUserDocument(user)
+            user.uid
+        }
+
+    override suspend fun ensureCurrentUserDocument(): AppResult<Unit> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
+        ensureUserDocument(current)
     }
 
     override suspend fun sendEmailVerification(): AppResult<Unit> = firestoreCall {
@@ -151,12 +214,21 @@ class FirestoreIdentityAuthRepository(
     }
 
     override suspend fun deleteAccount(uid: String): AppResult<Unit> = firestoreCall {
+        val current = auth.currentUser ?: throw IllegalStateException("Chưa đăng nhập")
+        val lastSignIn = current.metadata?.lastSignInTimestamp ?: 0L
+        if (lastSignIn > 0L && System.currentTimeMillis() - lastSignIn > 4 * 60 * 1000L) {
+            throw IllegalStateException("Vui lòng đăng xuất và đăng nhập lại trước khi xoá tài khoản để xác nhận bảo mật.")
+        }
+        runCatching {
+            db.collection(FirestoreCollections.LIFESTYLE_PROFILES).document(uid).delete().await()
+        }
         db.collection(FirestoreCollections.USERS).document(uid).delete().await()
-        auth.currentUser?.delete()?.await()
+        current.delete().await()
     }
 }
 
 class FirestoreKycVerificationRepository(
+    private val context: Context,
     private val db: FirebaseFirestore
 ) : KycVerificationRepository {
 
@@ -172,8 +244,29 @@ class FirestoreKycVerificationRepository(
         request: VerificationRequest
     ): AppResult<VerificationRequest> = firestoreCall {
         val id = request.id.ifBlank { UUID.randomUUID().toString() }
+        val frontUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.frontIdImageUrl,
+            maxDimensionPx = 640,
+            maxBytes = 150_000
+        )
+        val backUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.backIdImageUrl,
+            maxDimensionPx = 640,
+            maxBytes = 150_000
+        )
+        val selfieUrl = encodeLocalImageToDataUrl(
+            context = context,
+            rawUriOrUrl = request.selfieImageUrl,
+            maxDimensionPx = 512,
+            maxBytes = 130_000
+        )
         val saved = request.copy(
             id = id,
+            frontIdImageUrl = frontUrl,
+            backIdImageUrl = backUrl,
+            selfieImageUrl = selfieUrl,
             status = VerificationStatus.PENDING,
             createdAt = System.currentTimeMillis()
         )
